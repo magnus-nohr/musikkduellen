@@ -15,7 +15,7 @@
     "test:e2e": "playwright test --trace off",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm typecheck",
-    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e"
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm build:standalone && pnpm test:e2e"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

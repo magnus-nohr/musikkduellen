@@ -16,7 +16,7 @@ Forklaring: ✅ implementert og automatisk testet · 🟢 implementert, manuelt 
 - 🟢 Fullskjerm, tastatursnarveier, responsiv layout (testet 390 px og 1600 px)
 
 ## Fase 3 – Musikkavspilling ✅
-- ✅ Import av lokale filer (flere samtidig, dra-og-slipp), ID3/filnavn-metadata, redigering, alias, kategorier
+- ✅ Import av hele mapper med alle undermapper (knapp og dra-og-slipp), enkeltfiler, ID3/filnavn-metadata, redigering, alias, kategorier
 - ✅ Tilfeldig låt uten gjentakelse, kategorifilter (tiår/sjanger kun fra metadata eller brukerens egne)
 - ✅ Spill/pause/fortsett/hør mer, låt ferdig uten svar, hopp over, avspillingsfeil
 - ✅ Demomusikk (originalt generert)

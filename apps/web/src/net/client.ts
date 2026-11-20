@@ -162,6 +162,9 @@ export async function ensureHostRoom(): Promise<boolean> {
 }
 
 export async function createHostRoom(): Promise<boolean> {
+  // Clear any previous room's state *before* creating the new one (in standalone mode the
+  // new state is set synchronously inside call()).
+  useRoom.setState({ state: null });
   const r = await call<{ code: string; hostToken: string }>('room:create', {});
   if (!r.ok) {
     useRoom.setState({ error: r.message });
@@ -173,7 +176,7 @@ export async function createHostRoom(): Promise<boolean> {
   } catch {
     /* ignore */
   }
-  useRoom.setState({ session, state: null });
+  useRoom.setState({ session });
   return true;
 }
 

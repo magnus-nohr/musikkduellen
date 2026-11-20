@@ -203,3 +203,44 @@ test('talestyring (simulert tale): navneutrop gir ordet, muntlig svar tolkes og 
   await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
   expect(await points(page)).toEqual([0, 2]);
 });
+
+test('import av hel mappe: alle lydfiler i mappen og alle undermapper tas med, andre filer hoppes over', async ({ page }) => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const rate = 8000;
+  const n = rate;
+  const wav = (freq: number) => {
+    const buf = Buffer.alloc(44 + n * 2);
+    buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12);
+    buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(rate, 24);
+    buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * freq * i) / rate) * 8000), 44 + i * 2);
+    return buf;
+  };
+  const root = join(mkdtempSync(join(tmpdir(), 'md-folder-')), 'Musikk');
+  mkdirSync(join(root, 'Rock', 'Live'), { recursive: true });
+  mkdirSync(join(root, 'Pop'), { recursive: true });
+  writeFileSync(join(root, 'Toppband - Rotlaat.wav'), wav(330));
+  writeFileSync(join(root, 'Rock', 'Rockerne - Hard sang.wav'), wav(440));
+  writeFileSync(join(root, 'Rock', 'Live', 'Rockerne - Live sang.wav'), wav(550));
+  writeFileSync(join(root, 'Pop', 'Popgruppa - Sommer.wav'), wav(660));
+  writeFileSync(join(root, 'cover.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
+  writeFileSync(join(root, 'Pop', 'liste.m3u'), '#EXTM3U');
+  writeFileSync(join(root, 'Rock', '._Rockerne - Hard sang.wav'), 'macos');
+
+  await openHost(page);
+  await page.getByTestId('folder-input').setInputFiles(root);
+  await expect(page.getByText('4 nye låter, 0 gjenfunnet, 3 andre filer hoppet over')).toBeVisible();
+  await expect(page.getByTestId('ready-count')).toHaveText('4');
+  await expect(page.getByText('Musikk/Rock/Live/Rockerne - Live sang.wav')).toBeVisible();
+  await expect(page.getByLabel('Artist for Musikk/Pop/Popgruppa - Sommer.wav')).toHaveValue('Popgruppa');
+
+  // Selecting the same folder again finds the same songs (no duplicates)
+  await page.getByTestId('folder-input').setInputFiles(root);
+  await expect(page.getByText('0 nye låter, 4 gjenfunnet, 3 andre filer hoppet over')).toBeVisible();
+  await expect(page.getByTestId('ready-count')).toHaveText('4');
+
+  await page.getByTestId('start-game').click();
+  await expect(page.getByTestId('music-status')).toContainText('Låten spilles');
+});

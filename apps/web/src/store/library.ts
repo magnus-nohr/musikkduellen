@@ -3,6 +3,8 @@ import type { TrackKey } from '@musikkduellen/shared';
 import { DEMO_TRACKS, demoTrackUrl } from '../music/demoTracks';
 import { checkAudioFile, decadeCategory, fileFingerprint, genreCategory, readTrackMetadata } from '../music/metadata';
 import type { MusicSource, SourceKind } from '../music/sources';
+import { relativePath, selectAudioFiles } from '../music/folderImport';
+import { MAX_TRACKS } from '@musikkduellen/shared';
 import { load, save } from '../lib/storage';
 
 export interface LibTrack {
@@ -27,6 +29,15 @@ interface ImportReport {
   added: number;
   updated: number;
   rejected: Array<{ name: string; reason: string }>;
+  /** Non-audio / hidden files skipped during a folder import. */
+  skipped: number;
+  /** Files left out because the library reached its maximum size. */
+  overLimit: number;
+}
+
+export interface ImportOptions {
+  /** Folder import: silently skip files that are not audio instead of reporting them. */
+  folder?: boolean;
 }
 
 interface LibraryStore {
@@ -36,7 +47,7 @@ interface LibraryStore {
   lastImport: ImportReport | null;
   addDemo(): void;
   removeDemo(): void;
-  importFiles(files: File[]): Promise<ImportReport>;
+  importFiles(files: File[], opts?: ImportOptions): Promise<ImportReport>;
   updateTrack(id: string, patch: Partial<Pick<LibTrack, 'artist' | 'title' | 'artistAliases' | 'titleAliases' | 'categories'>>): void;
   removeTrack(id: string): void;
   clearLocal(): void;
@@ -94,15 +105,26 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
     persist(tracks);
   },
 
-  async importFiles(list) {
-    const report: ImportReport = { added: 0, updated: 0, rejected: [] };
+  async importFiles(input, opts = {}) {
+    const report: ImportReport = { added: 0, updated: 0, rejected: [], skipped: 0, overLimit: 0 };
+    let list = input;
+    if (opts.folder) {
+      const sel = selectAudioFiles(input);
+      list = sel.audio;
+      report.skipped = sel.skipped;
+    }
     set({ importing: true, importProgress: { done: 0, total: list.length } });
     const byId = new Map(get().tracks.map((t) => [t.id, t]));
     let done = 0;
+    let lastPaint = 0;
     for (const file of list) {
+      if (byId.size >= MAX_TRACKS && !byId.has(fileFingerprint(file))) {
+        report.overLimit = list.length - done;
+        break;
+      }
       const check = checkAudioFile(file);
       if (!check.ok) {
-        report.rejected.push({ name: file.name, reason: check.reason });
+        report.rejected.push({ name: relativePath(file), reason: check.reason });
       } else {
         const id = fileFingerprint(file);
         files.set(id, file);
@@ -134,7 +156,7 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
             categories,
             year: meta.year,
             genre: meta.genre,
-            fileName: file.name,
+            fileName: relativePath(file),
             durationSec: meta.durationSec,
             available: true,
             needsReview: false,
@@ -145,7 +167,12 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
         }
       }
       done++;
-      set({ importProgress: { done, total: list.length } });
+      // Repaint progress at most ~10 times a second (folders can hold thousands of files).
+      const now = Date.now();
+      if (now - lastPaint > 100 || done === list.length) {
+        lastPaint = now;
+        set({ importProgress: { done, total: list.length } });
+      }
     }
     const tracks = [...byId.values()];
     set({ tracks, importing: false, importProgress: null, lastImport: report });

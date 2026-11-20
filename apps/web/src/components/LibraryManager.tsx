@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { filesFromDrop } from '../music/folderImport';
 import { useLibrary, type LibTrack } from '../store/library';
 import { Button, Pill } from './ui';
 
@@ -63,6 +64,12 @@ function TrackRow({ t }: { t: LibTrack }) {
 export function LibraryManager() {
   const { tracks, importing, importProgress, lastImport, importFiles, addDemo, removeDemo, clearLocal } = useLibrary();
   const input = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  // `webkitdirectory` (supported by Chrome, Edge, Firefox and Safari) is not in React's typings.
+  useEffect(() => {
+    folderInput.current?.setAttribute('webkitdirectory', '');
+    folderInput.current?.setAttribute('directory', '');
+  }, []);
   const [filter, setFilter] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -98,15 +105,21 @@ export function LibraryManager() {
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
-          void importFiles([...e.dataTransfer.files]);
+          const dt = e.dataTransfer;
+          void filesFromDrop(dt).then((files) => importFiles(files, { folder: true }));
         }}
         className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition ${dragOver ? 'border-accent bg-accent/10' : 'border-line'}`}
       >
-        <p className="font-semibold">Dra lydfiler hit, eller velg dem fra PC-en</p>
-        <p className="text-sm text-mute">MP3, M4A, OGG, WAV, FLAC m.m. Filene blir på denne maskinen – de lastes ikke opp. Artist og tittel leses fra ID3-tagger eller filnavnet.</p>
+        <p className="font-semibold">Velg en mappe med musikk – alle undermapper tas med</p>
+        <p className="text-sm text-mute">
+          Du kan også dra mapper eller enkeltfiler hit. MP3, M4A, OGG, WAV, FLAC m.m. Andre filer (bilder, spillelister) hoppes over. Filene blir på denne maskinen – de lastes ikke opp. Artist og tittel leses fra ID3-tagger eller filnavnet.
+        </p>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button variant="primary" onClick={() => input.current?.click()} disabled={importing} data-testid="import-files">
-            🎵 Velg lydfiler
+          <Button variant="primary" onClick={() => folderInput.current?.click()} disabled={importing} data-testid="import-folder">
+            📁 Velg mappe
+          </Button>
+          <Button onClick={() => input.current?.click()} disabled={importing} data-testid="import-files">
+            🎵 Velg enkeltfiler
           </Button>
           {hasDemo ? (
             <Button onClick={removeDemo}>Fjern demomusikk</Button>
@@ -134,6 +147,19 @@ export function LibraryManager() {
             if (f.length) void importFiles(f);
           }}
         />
+        <input
+          ref={folderInput}
+          type="file"
+          multiple
+          className="sr-only"
+          data-testid="folder-input"
+          aria-label="Velg mappe med musikk"
+          onChange={(e) => {
+            const f = [...(e.target.files ?? [])];
+            e.target.value = '';
+            if (f.length) void importFiles(f, { folder: true });
+          }}
+        />
         {importProgress && (
           <p role="status" className="text-sm">
             Leser metadata … {importProgress.done}/{importProgress.total}
@@ -141,7 +167,9 @@ export function LibraryManager() {
         )}
         {lastImport && !importing && (
           <p role="status" className="text-sm text-mute">
-            {lastImport.added} nye, {lastImport.updated} gjenfunnet
+            {lastImport.added} nye låter, {lastImport.updated} gjenfunnet
+            {lastImport.skipped > 0 && `, ${lastImport.skipped} andre filer hoppet over`}
+            {lastImport.overLimit > 0 && `. Biblioteket er fullt – ${lastImport.overLimit} låter ble ikke tatt med`}
             {lastImport.rejected.length > 0 && `, ${lastImport.rejected.length} avvist (${lastImport.rejected.slice(0, 3).map((r) => `${r.name}: ${r.reason}`).join('; ')})`}
           </p>
         )}
