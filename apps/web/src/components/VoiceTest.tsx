@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { detectName, parseUtterance, type Player } from '@musikkduellen/shared';
-import { getSpeechProvider } from '../audio/runtime';
+import { getSpeechProvider, startListeningFromGesture } from '../audio/runtime';
+import { useSettings } from '../store/settings';
+import { voiceUnavailableReason } from '../speech/voiceDiagnostics';
 import type { SpeechStatus } from '../speech/types';
 import { Button, Pill } from './ui';
 
@@ -80,5 +82,30 @@ export function VoiceTest({ players }: { players: Player[] }) {
       )}
       {message && !listening && <p role="status" className="text-sm text-gold">{message}</p>}
     </div>
+  );
+}
+
+/**
+ * Shown where the player answers or in the header when voice control is off:
+ * one click switches to voice and starts listening (inside the click, as the platform requires).
+ */
+export function VoiceSwitch({ compact = false }: { compact?: boolean }) {
+  const available = useVoiceAvailable();
+  if (available === 'checking') return null;
+  if (available === 'no') {
+    return compact ? null : <p className="text-sm text-mute" data-testid="voice-unavailable">🎙️ {voiceUnavailableReason()}</p>;
+  }
+  return (
+    <Button
+      size={compact ? 'sm' : 'md'}
+      variant="primary"
+      data-testid="voice-switch"
+      onClick={() => {
+        void startListeningFromGesture(); // first: must run synchronously inside the click
+        useSettings.getState().set('answerMethod', 'voice');
+      }}
+    >
+      🎙️ {compact ? 'Slå på stemmestyring' : 'Svar med stemmen i stedet'}
+    </Button>
   );
 }

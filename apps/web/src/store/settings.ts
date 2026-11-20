@@ -11,6 +11,8 @@ export interface Settings {
   fanfare: boolean;
   animations: boolean;
   answerMethod: AnswerMethod;
+  /** Voice was switched on as default once (the player can still choose Buzzer). */
+  voiceDefaultApplied: boolean;
   /** Auto-submit spoken answers after a short countdown (can be cancelled). */
   autoSubmitSpeech: boolean;
   /** Automatically reveal after the track ended with no answers / advance after reveal. */
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fanfare: true,
   animations: true,
   answerMethod: 'buzzer',
+  voiceDefaultApplied: false,
   autoSubmitSpeech: true,
   autoAdvance: true,
   autoAdvanceSeconds: 8,

@@ -7,6 +7,8 @@ import { useDraft } from '../store/ui';
 import { useCountdown } from '../hooks/useCountdown';
 import { Button, TextInput } from './ui';
 import type { VoiceStatus } from '../hooks/useVoiceControl';
+import { VoiceSwitch } from './VoiceTest';
+import { voiceUnavailableReason } from '../speech/voiceDiagnostics';
 
 /**
  * Shown on the main screen while a player has the floor. The player answers by voice
@@ -58,6 +60,8 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
           <p className="font-semibold">
             {voice.mode === 'answer' && voice.status === 'listening' ? '🎙️ Lytter … si for eksempel «Artisten er …, og låten heter …»' : '🎙️ Mikrofonen er ikke aktiv – skriv svaret'}
           </p>
+          {voice.status === 'unsupported' && <p className="mt-1 text-sm text-mute">{voiceUnavailableReason()}</p>}
+          {voice.message && voice.status !== 'listening' && voice.status !== 'unsupported' && <p className="mt-1 text-sm text-gold">{voice.message}</p>}
           {voice.needsGesture && (
             <Button size="sm" variant="primary" className="mt-2" onClick={voice.startListening}>
               🎙️ Slå på mikrofonen
@@ -69,6 +73,12 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
             </p>
           )}
           {unclear && <p className="mt-2 text-bad">Uklar talegjenkjenning – sjekk feltene, rett opp og trykk «Send svar».</p>}
+        </div>
+      )}
+
+      {!voice.enabled && (
+        <div className="mb-4 flex justify-center">
+          <VoiceSwitch />
         </div>
       )}
 

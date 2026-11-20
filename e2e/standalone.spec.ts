@@ -1,6 +1,37 @@
 import { test, expect } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 
+
+/** Simulated claude.ai `dictation` capability with the platform's rules: start() only inside a click. */
+async function installDictationMock(page: import('@playwright/test').Page) {
+await page.addInitScript(() => {
+    const partial = new Set<(e: { text: string }) => void>();
+    const final = new Set<(e: { text: string }) => void>();
+    const state = new Set<(e: { state: string; reason?: string }) => void>();
+    let active = false;
+    const ns = Object.freeze({
+      start: () => {
+        if (!navigator.userActivation.isActive) return Promise.reject({ code: 'no_gesture', message: 'click needed' });
+        active = true;
+        (window as any).__dictationStarts = ((window as any).__dictationStarts ?? 0) + 1;
+        state.forEach((h) => h({ state: 'starting' }));
+        return new Promise<void>((ok) => setTimeout(() => { state.forEach((h) => h({ state: 'listening' })); ok(); }, 50));
+      },
+      stop: async () => { active = false; state.forEach((h) => h({ state: 'idle', reason: 'stopped' })); },
+      active: () => active,
+      onPartial: (h: any) => (partial.add(h), () => partial.delete(h)),
+      onFinal: (h: any) => (final.add(h), () => final.delete(h)),
+      onState: (h: any) => (state.add(h), () => state.delete(h)),
+    });
+    (window as any).claude = { use: async (n: string) => (n === 'dictation' ? ns : null) };
+    (window as any).__dictation = {
+      partial: (text: string) => partial.forEach((h) => h({ text })),
+      final: (text: string) => { partial.forEach((h) => h({ text: '' })); final.forEach((h) => h({ text })); },
+      viewerStop: () => { active = false; state.forEach((h) => h({ state: 'idle', reason: 'viewer_stopped' })); },
+    };
+  });
+}
+
 const FILE = 'apps/web/dist-standalone/musikkduellen.html';
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob: data:; img-src data: blob:; connect-src 'none'";
 
@@ -12,12 +43,13 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('http://standalone.test/');
-    await page.evaluate(() => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
       localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false }));
       localStorage.setItem('md.setup', JSON.stringify({ names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 2, categories: [] }));
     });
-    await page.reload();
+    await page.goto('http://standalone.test/');
     await page.getByTestId('add-demo').click();
     await expect(page.getByTestId('start-game')).toBeEnabled();
     await page.getByTestId('start-game').click();
@@ -39,38 +71,14 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
     await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
     // Simulated claude.ai `dictation` capability with the same rules: start() only inside a click.
+    await installDictationMock(page);
     await page.addInitScript(() => {
-      const partial = new Set<(e: { text: string }) => void>();
-      const final = new Set<(e: { text: string }) => void>();
-      const state = new Set<(e: { state: string; reason?: string }) => void>();
-      let active = false;
-      const ns = Object.freeze({
-        start: () => {
-          if (!navigator.userActivation.isActive) return Promise.reject({ code: 'no_gesture', message: 'click needed' });
-          active = true;
-          (window as any).__dictationStarts = ((window as any).__dictationStarts ?? 0) + 1;
-          state.forEach((h) => h({ state: 'starting' }));
-          return new Promise<void>((ok) => setTimeout(() => { state.forEach((h) => h({ state: 'listening' })); ok(); }, 50));
-        },
-        stop: async () => { active = false; state.forEach((h) => h({ state: 'idle', reason: 'stopped' })); },
-        active: () => active,
-        onPartial: (h: any) => (partial.add(h), () => partial.delete(h)),
-        onFinal: (h: any) => (final.add(h), () => final.delete(h)),
-        onState: (h: any) => (state.add(h), () => state.delete(h)),
-      });
-      (window as any).claude = { use: async (n: string) => (n === 'dictation' ? ns : null) };
-      (window as any).__dictation = {
-        partial: (text: string) => partial.forEach((h) => h({ text })),
-        final: (text: string) => { partial.forEach((h) => h({ text: '' })); final.forEach((h) => h({ text })); },
-        viewerStop: () => { active = false; state.forEach((h) => h({ state: 'idle', reason: 'viewer_stopped' })); },
-      };
-    });
-    await page.goto('http://standalone.test/');
-    await page.evaluate(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
       localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', autoSubmitSpeech: true }));
       localStorage.setItem('md.setup', JSON.stringify({ names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, categories: [] }));
     });
-    await page.reload();
+    await page.goto('http://standalone.test/');
     await expect(page.getByRole('radio', { name: /Snakk høyt/ })).toContainText('Rop navnet og si svaret');
     await page.getByTestId('add-demo').click();
     await page.getByTestId('start-game').click();
@@ -111,5 +119,42 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.getByTestId('mic-on').click();
     await expect(page.getByTestId('mic-status')).not.toContainText('Slå på');
     expect(await page.evaluate(() => (window as any).__dictationStarts)).toBe(2);
+  });
+
+  test('stemmen kan slås på midt i spillet, og appen forklarer når den ikke er tilgjengelig', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    // A returning player whose saved choice is still «Buzzer»
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'buzzer', voiceDefaultApplied: true }));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('voice-switch')).toBeVisible(); // in the header
+    const a = await page.evaluate(() => {
+      const s = (window as any).__musikkduellen.getState();
+      return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
+    });
+    await page.getByTestId('buzz-p1').click();
+    await page.getByTestId('answer-panel').getByTestId('voice-switch').click();
+    await expect(page.getByTestId('answer-panel')).toContainText('Lytter');
+    await page.evaluate((t) => (window as any).__dictation.final(`Låten heter ${t.title} og artisten er ${t.artist}`), a);
+    await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('points-p1')).toHaveText('2');
+  });
+
+  test('uten mikrofontjeneste: tydelig forklaring i stedet for stemmeknapp', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await page.addInitScript(() => localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false })));
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await page.getByTestId('buzz-p2').click();
+    await expect(page.getByTestId('voice-unavailable')).toContainText('claude.ai');
   });
 });

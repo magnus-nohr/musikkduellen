@@ -16,6 +16,7 @@ import { OpenPanel, ReviewPanel, RevealPanel } from '../components/RoundPanels';
 import { SetOverOverlay, WinnerOverlay } from '../components/Overlays';
 import { ShareRoom } from '../components/ShareRoom';
 import { Button, Pill } from '../components/ui';
+import { VoiceSwitch } from '../components/VoiceTest';
 
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
@@ -28,7 +29,14 @@ export function toggleFullscreen() {
 }
 
 function MicBadge({ voice }: { voice: VoiceStatus }) {
-  if (!voice.enabled) return <Pill>🔘 Buzzer-modus</Pill>;
+  if (!voice.enabled) {
+    return (
+      <span data-testid="mic-status" className="flex items-center gap-2">
+        <Pill>🔘 Buzzer-modus</Pill>
+        <VoiceSwitch compact />
+      </span>
+    );
+  }
   const map: Record<string, { text: string; tone: 'good' | 'bad' | 'gold' | 'mute' }> = {
     listening: { text: voice.mode === 'answer' ? '🎙️ Lytter etter svar' : '🎙️ Lytter etter navn', tone: 'good' },
     starting: { text: '🎙️ Starter mikrofon …', tone: 'gold' },

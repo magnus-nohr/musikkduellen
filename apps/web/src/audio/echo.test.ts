@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./MusicPlayer', () => ({ MusicPlayer: class { duck() {} } }));
-vi.mock('./quizmaster', () => ({ Quizmaster: class { say() {} get speaking() { return false; } } }));
+vi.mock('./quizmaster', () => ({ Quizmaster: class { say() {} setEnabled() {} get isEnabled() { return true; } get speaking() { return false; } } }));
 
 describe('quizmaster echo filter', () => {
   it('ignores the quizmaster’s own sentence picked up by the microphone, but never a short name shout', async () => {

@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { confusableNames, type Player, type PublicRoomState } from '@musikkduellen/shared';
 import { act, call, useRoom, STANDALONE } from '../net/client';
 import { allCategories, playableTracks, toTrackKeys, useLibrary } from '../store/library';
 import { useSettings, useSetup } from '../store/settings';
 import { quizmaster, quizmasterSay, startListeningFromGesture, unlockAudio } from '../audio/runtime';
 import { useVoiceAvailable, VoiceTest } from '../components/VoiceTest';
+import { voiceUnavailableReason } from '../speech/voiceDiagnostics';
 import { checkSpeechSupport } from '../speech/micTest';
 import { LibraryManager } from '../components/LibraryManager';
 import { MicTest } from '../components/MicTest';
@@ -37,6 +38,13 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
   const missingLocal = tracks.filter((t) => t.source === 'local' && !t.available).length;
 
   const voiceAvailable = useVoiceAvailable();
+  // The owner asked for voice answers: switch it on once by default where it works (Buzzer can still be chosen).
+  useEffect(() => {
+    if (STANDALONE && voiceAvailable === 'yes' && !settings.voiceDefaultApplied) {
+      settings.set('answerMethod', 'voice');
+      settings.set('voiceDefaultApplied', true);
+    }
+  }, [voiceAvailable, settings]);
   const voiceOn = settings.answerMethod === 'voice' && (STANDALONE ? voiceAvailable === 'yes' : support.recognition);
 
   const start = async () => {
@@ -254,8 +262,8 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                 </div>
               )}
               {settings.answerMethod === 'voice' && voiceAvailable === 'no' && (
-                <p className="mt-3 text-sm text-gold">
-                  Talestyring er ikke tilgjengelig i denne visningen. Den krever Chrome eller Edge på PC (eller Claude-appen på PC), og at du er logget inn. Buzzer brukes i stedet.
+                <p className="mt-3 text-sm text-gold" data-testid="voice-unavailable">
+                  {voiceUnavailableReason()} Buzzer brukes i stedet.
                 </p>
               )}
             </Card>

@@ -12,6 +12,7 @@ import { query } from '../lib/router';
 import { basicNormalize } from '@musikkduellen/shared';
 import { DictationProvider } from '../speech/DictationProvider';
 import { STANDALONE } from '../net/client';
+import { useSettings } from '../store/settings';
 
 export const musicPlayer = new MusicPlayer();
 
@@ -21,12 +22,18 @@ let speakingNow = false;
 
 export const quizmaster = new Quizmaster({
   onSpeakingChange(speaking) {
-    speakingNow = speaking;
+    // Only a real end of speech opens the grace window (a cancel while silent must not mute the mic).
     if (speaking) speakingSince = Date.now();
-    else speakingEndedAt = Date.now();
+    else if (speakingNow) speakingEndedAt = Date.now();
+    speakingNow = speaking;
     musicPlayer.duck(speaking);
   },
 });
+
+// Apply the saved voice setting from the very first moment (not only once the game screen mounts),
+// and keep it in sync – a disabled quizmaster must never speak or mute the microphone.
+quizmaster.setEnabled(useSettings.getState().voice);
+useSettings.subscribe((s) => quizmaster.setEnabled(s.voice));
 
 const recentLines: Array<{ tokens: Set<string>; at: number }> = [];
 
@@ -63,6 +70,7 @@ export function isQuizmasterEcho(transcript: string): boolean {
  * otherwise «Magnus får prøve seg!» from the speakers would register as Magnus buzzing.
  */
 export function quizmasterRecentlySpoke(graceMs = 1500): boolean {
+  if (!quizmaster.isEnabled && !speakingNow) return false;
   return speakingNow || Date.now() - speakingEndedAt < graceMs || (speakingSince > 0 && quizmaster.speaking);
 }
 
