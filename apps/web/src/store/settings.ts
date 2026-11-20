@@ -65,11 +65,13 @@ export interface SetupDraft {
   wake: [string, string];
   mode: 'single' | 'volley';
   targetPoints: number;
+  /** How forgiving answer judging is. */
+  tolerance: 'strict' | 'normal' | 'lenient';
   categories: string[];
 }
 
 const DRAFT_KEY = 'md.setup';
-export const DEFAULT_DRAFT: SetupDraft = { names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, categories: [] };
+export const DEFAULT_DRAFT: SetupDraft = { names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, tolerance: 'lenient', categories: [] };
 
 interface DraftStore extends SetupDraft {
   update(p: Partial<SetupDraft>): void;

@@ -58,6 +58,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
       players,
       mode: setup.mode,
       targetPoints: setup.targetPoints,
+      tolerance: setup.tolerance ?? 'lenient',
       categories: selectedCats,
       tracks: toTrackKeys(tracks),
     });
@@ -155,6 +156,20 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                 data-testid="target-points"
               />
             </label>
+            <div className="mt-5">
+              <p className="mb-2 font-medium">Hvor strengt skal svarene vurderes?</p>
+              <Segmented
+                label="Hvor strengt skal svarene vurderes"
+                value={setup.tolerance ?? 'lenient'}
+                onChange={(tolerance) => setup.update({ tolerance })}
+                options={[
+                  { value: 'lenient', label: 'Raus', hint: 'Ca. 70 % riktig godkjennes (anbefalt med stemme)' },
+                  { value: 'normal', label: 'Normal', hint: 'Små feil godkjennes, tvilstilfeller avgjør dere' },
+                  { value: 'strict', label: 'Streng', hint: 'Bare riktig stavet (én skrivefeil tillatt)' },
+                ]}
+              />
+              <p className="mt-2 text-sm text-mute">Rekkefølgen spiller ingen rolle: appen finner selv ut hva som er artist og hva som er tittel.</p>
+            </div>
           </Card>
 
           <Card title="3 · Musikk">

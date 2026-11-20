@@ -37,6 +37,7 @@ export const Schemas = {
     players: z.array(PlayerSchema).min(2).max(2),
     mode: z.enum(['single', 'volley']),
     targetPoints: z.number().int().min(1).max(99).default(10),
+    tolerance: z.enum(['strict', 'normal', 'lenient']).default('lenient'),
     categories: z.array(str(40)).max(20).default([]),
     tracks: z.array(TrackKeySchema).max(MAX_TRACKS),
   }),
@@ -105,6 +106,7 @@ export interface PublicRoomState {
   players: Player[];
   mode: GameMode;
   targetPoints: number;
+  tolerance: 'strict' | 'normal' | 'lenient';
 }
 
 export interface ServerToClientEvents {

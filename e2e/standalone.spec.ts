@@ -157,4 +157,44 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.getByTestId('buzz-p2').click();
     await expect(page.getByTestId('voice-unavailable')).toContainText('claude.ai');
   });
+
+  test('raus vurdering med stemme: omvendt rekkefølge uten nøkkelord og nesten riktig tittel godkjennes', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', autoSubmitSpeech: true, voiceDefaultApplied: true }));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('mic-status')).toContainText('Lytter etter navn');
+    const current = () =>
+      page.evaluate(() => {
+        const s = (window as any).__musikkduellen.getState();
+        return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
+      });
+
+    // Title first, then artist, no «artisten er / låten heter»
+    const a = await current();
+    await page.evaluate(() => (window as any).__dictation.partial('Robert'));
+    await expect(page.getByTestId('answer-panel')).toBeVisible();
+    await page.evaluate((t) => (window as any).__dictation.final(`${t.title} ${t.artist}`), a);
+    await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('points-p2')).toHaveText('2');
+    await expect(page.getByTestId('interpretations')).toContainText(`artist «${a.artist.toLowerCase()}» ✓`);
+
+    // Nearly right: one letter missing from the title, artist said last with «av»
+    await page.getByTestId('next-track').click();
+    await page.waitForFunction((prev) => (window as any).__musikkduellen.getState()?.match?.round?.trackId !== prev, a.id);
+    const b = await current();
+    const nearly = b.title.length > 6 ? b.title.slice(0, -1) : b.title;
+    await page.evaluate(() => (window as any).__dictation.partial('Magnus'));
+    await expect(page.getByTestId('answer-panel')).toBeVisible();
+    await page.evaluate(([t, n]) => (window as any).__dictation.final(`${n} av ${t.artist}`), [b, nearly] as const);
+    await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('points-p1')).toHaveText('2');
+  });
 });

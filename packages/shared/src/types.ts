@@ -13,6 +13,8 @@ export interface MatchConfig {
   targetPoints: number;
   /** Sets needed to win the match (single = 1, volley = 3). */
   setsToWin: number;
+  /** How forgiving answer judging is (default 'lenient'). */
+  tolerance?: 'strict' | 'normal' | 'lenient';
 }
 
 export interface Player {
@@ -66,6 +68,8 @@ export interface Attempt {
   guess: Guess;
   /** Verdict per part that was open when the attempt was made. */
   verdicts: Partial<Record<AnswerPart, Verdict>>;
+  /** What the judge understood as artist / title (matched against the key, whichever field or order it came in). */
+  interpreted?: Partial<Record<AnswerPart, string>>;
   passed: boolean;
 }
 

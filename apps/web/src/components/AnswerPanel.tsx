@@ -39,7 +39,9 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
     });
   };
 
-  const unclear = !!draft?.finalAt && (draft.parseConfidence === 'none' || draft.confidence < 0.45);
+  // The answer key sorts out artist vs title on the server, so an unsplit sentence is fine to send.
+  // Only near-silence / very low recognition confidence waits for the player.
+  const unclear = !!draft?.finalAt && (!draft.transcript.trim() || draft.confidence < 0.3);
   const autoKey = draft?.finalAt && !draft.edited && !unclear && autoSubmit ? `${token}:${draft.finalAt}` : null;
   const left = useCountdown(autoKey, 3, !!autoKey, submit);
 
@@ -72,7 +74,10 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
               Jeg hørte: <q className="italic text-gold">{draft.transcript}</q>
             </p>
           )}
-          {unclear && <p className="mt-2 text-bad">Uklar talegjenkjenning – sjekk feltene, rett opp og trykk «Send svar».</p>}
+          {unclear && <p className="mt-2 text-bad">Uklar talegjenkjenning – si svaret en gang til, eller rett feltene og trykk «Send svar».</p>}
+          {draft?.transcript && draft.parseConfidence === 'none' && !unclear && (
+            <p className="mt-1 text-sm text-mute">Det spiller ingen rolle hvilken rekkefølge du sa det i – appen finner artist og tittel selv.</p>
+          )}
         </div>
       )}
 

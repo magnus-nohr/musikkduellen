@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeGuess, judgePart } from './matcher.js';
+import { judgeGuess, judgeGuessDetailed, judgePart } from './matcher.js';
 import { normalizeArtist, normalizeTitle } from './normalize.js';
 import { parseUtterance } from './parseUtterance.js';
 import { confusableNames, detectName } from './nameDetect.js';
@@ -43,8 +43,9 @@ describe('judgePart', () => {
     expect(judgePart('Coldplay', key('U2', 'One'), 'artist').verdict).toBe('incorrect');
     expect(judgePart('Heroes', key('David Bowie', 'Heroin'), 'title').verdict).not.toBe('correct');
   });
-  it('surname only is uncertain, not correct', () => {
-    expect(judgePart('Bowie', key('David Bowie', 'Heroes'), 'artist').verdict).toBe('uncertain');
+  it('surname only: correct when lenient (default), uncertain when normal', () => {
+    expect(judgePart('Bowie', key('David Bowie', 'Heroes'), 'artist').verdict).toBe('correct');
+    expect(judgePart('Bowie', key('David Bowie', 'Heroes'), 'artist', { tolerance: 'normal' }).verdict).toBe('uncertain');
   });
   it('empty guess is empty', () => {
     expect(judgePart('   ', key('U2', 'One'), 'artist').verdict).toBe('empty');
@@ -55,14 +56,51 @@ describe('judgePart', () => {
   });
 });
 
-describe('judgeGuess with transcript fallback', () => {
-  it('marks a part uncertain when the transcript contains the answer but parsing missed it', () => {
+describe('judgeGuess uses the answer key to sort out what was said', () => {
+  it('finds artist and title anywhere in the spoken sentence when parsing failed', () => {
     const v = judgeGuess({ artist: '', title: '', transcript: 'jeg tror det er david bowie heroes' }, key('David Bowie', 'Heroes'), ['artist', 'title']);
-    expect(v).toEqual({ artist: 'uncertain', title: 'uncertain' });
+    expect(v).toEqual({ artist: 'correct', title: 'correct' });
   });
   it('does not match sub-words', () => {
     const v = judgeGuess({ artist: '', title: '', transcript: 'someone like you' }, key('U2', 'One'), ['title']);
-    expect(v.title).toBe('empty');
+    expect(v.title).not.toBe('correct');
+  });
+  it('order does not matter: artist said last or put in the title field', () => {
+    expect(judgeGuess({ artist: 'One', title: 'U2' }, key('U2', 'One'), ['artist', 'title'])).toEqual({ artist: 'correct', title: 'correct' });
+    expect(judgeGuess({ artist: '', title: '', transcript: 'Heroes med David Bowie' }, key('David Bowie', 'Heroes'), ['artist', 'title'])).toEqual({
+      artist: 'correct',
+      title: 'correct',
+    });
+    const d = judgeGuessDetailed({ artist: 'Bohemian Rhapsody', title: 'Queen' }, key('Queen', 'Bohemian Rhapsody'), ['artist', 'title']);
+    expect(d.interpreted).toEqual({ artist: 'Queen', title: 'Bohemian Rhapsody' });
+  });
+  it('accepts roughly 70–80 % correct answers (lenient)', () => {
+    const k = (a: string, t: string) => key(a, t);
+    expect(judgePart('Bohemian Rapsody', k('Queen', 'Bohemian Rhapsody'), 'title').verdict).toBe('correct');
+    expect(judgePart('Metalika', k('Metallica', 'One'), 'artist').verdict).toBe('correct');
+    expect(judgePart('Rolling Stone', k('The Rolling Stones', 'Angie'), 'artist').verdict).toBe('correct');
+    expect(judgePart('Smells like teen spirits', k('Nirvana', 'Smells Like Teen Spirit'), 'title').verdict).toBe('correct');
+    expect(judgePart('Sweet child of mine', k("Guns N' Roses", "Sweet Child O' Mine"), 'title').verdict).toBe('correct');
+    expect(judgePart('Guns and Roses', k("Guns N' Roses", "Sweet Child O' Mine"), 'artist').verdict).toBe('correct');
+    expect(judgePart('Bohemian', k('Queen', 'Bohemian Rhapsody'), 'title').verdict).toBe('correct');
+    expect(judgePart('Fleetwood', k('Fleetwood Mac', 'Dreams'), 'artist').verdict).toBe('correct');
+  });
+  it('understands numbers said as words', () => {
+    expect(judgePart('you two', key('U2', 'One'), 'artist').verdict).toBe('correct');
+    expect(judgePart('nineteen', key('Paul Hardcastle', '19'), 'title').verdict).not.toBe('correct');
+  });
+  it('is still not fooled by clearly different answers', () => {
+    expect(judgePart('Coldplay', key('U2', 'One'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Abba', key('Aha', 'Take On Me'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Two', key('U2', 'One'), 'title').verdict).toBe('incorrect');
+    expect(judgePart('U3', key('U2', 'One'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Yesterday', key('The Beatles', 'Let It Be'), 'title').verdict).toBe('incorrect');
+    expect(judgePart('Queen', key('Prince', 'Purple Rain'), 'artist').verdict).toBe('incorrect');
+  });
+  it('strict tolerance only accepts exact answers and single typos', () => {
+    expect(judgePart('Bohemian Rapsody', key('Queen', 'Bohemian Rhapsody'), 'title', { tolerance: 'strict' }).verdict).toBe('correct');
+    expect(judgePart('Bohemian Rapsodi', key('Queen', 'Bohemian Rhapsody'), 'title', { tolerance: 'strict' }).verdict).not.toBe('correct');
+    expect(judgePart('Bowie', key('David Bowie', 'Heroes'), 'artist', { tolerance: 'strict' }).verdict).not.toBe('correct');
   });
   it('only judges requested parts', () => {
     expect(judgeGuess({ artist: 'U2', title: 'One' }, key('U2', 'One'), ['title'])).toEqual({ title: 'correct' });

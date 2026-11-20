@@ -99,6 +99,7 @@ export class Room {
   ];
   private mode: GameMode = 'single';
   private targetPoints = 10;
+  private tolerance: 'strict' | 'normal' | 'lenient' = 'lenient';
   match: MatchState | null = null;
   private slots = new Map<PlayerId, Slot>();
   readonly hostSockets = new Set<string>();
@@ -188,7 +189,14 @@ export class Room {
 
   // ---------- Setup ----------
 
-  configure(input: { players: Player[]; mode: GameMode; targetPoints: number; categories: string[]; tracks: TrackKey[] }): ActionResult {
+  configure(input: {
+    players: Player[];
+    mode: GameMode;
+    targetPoints: number;
+    tolerance?: 'strict' | 'normal' | 'lenient';
+    categories: string[];
+    tracks: TrackKey[];
+  }): ActionResult {
     if (this.match && this.match.phase !== 'matchOver') {
       return err('MATCH_RUNNING', 'En kamp pågår. Avslutt kampen før du endrer oppsettet.');
     }
@@ -199,6 +207,7 @@ export class Room {
     this.players = input.players.map((p) => ({ id: p.id, name: p.name.trim(), wakePhrases: p.wakePhrases.filter(Boolean) }));
     this.mode = input.mode;
     this.targetPoints = input.targetPoints;
+    this.tolerance = input.tolerance ?? 'lenient';
     this.categories = input.categories;
     this.setTracks(input.tracks);
     this.match = null;
@@ -231,7 +240,7 @@ export class Room {
   startMatch(): ActionResult {
     if (this.match && this.match.phase !== 'matchOver') return err('MATCH_RUNNING', 'En kamp pågår allerede.');
     if (this.poolIds().length === 0) return err('NO_TRACKS', 'Ingen låter er tilgjengelige for valgt kategori.');
-    this.match = createMatch(configForMode(this.mode, this.targetPoints), this.players, this.crypto.id());
+    this.match = createMatch(configForMode(this.mode, this.targetPoints, this.tolerance), this.players, this.crypto.id());
     this.libraryExhausted = false;
     return this.startNextRound();
   }
@@ -387,6 +396,7 @@ export class Room {
       players: this.players,
       mode: this.mode,
       targetPoints: this.targetPoints,
+      tolerance: this.tolerance,
     };
   }
 }

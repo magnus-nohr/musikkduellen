@@ -6,7 +6,7 @@
  * (ids and track choice are injected), so it can be unit tested in isolation and run
  * authoritatively on the server.
  */
-import { judgeGuess } from '../answers/matcher.js';
+import { judgeGuessDetailed } from '../answers/matcher.js';
 import type {
   AnswerPart,
   Attempt,
@@ -199,7 +199,7 @@ export function submitAnswer(
   const s = clone(state);
   const r = s.round!;
   const parts = openParts(r);
-  const verdicts = judgeGuess(guess, key, parts);
+  const { verdicts, interpreted } = judgeGuessDetailed(guess, key, parts, { tolerance: s.config.tolerance });
   const attempt: Attempt = {
     index: r.attempts.length,
     playerId,
@@ -210,6 +210,7 @@ export function submitAnswer(
       source: guess.source,
     },
     verdicts,
+    interpreted,
     passed: false,
   };
   r.attempts.push(attempt);
@@ -223,7 +224,7 @@ export function submitAnswer(
       id: idFn(),
       playerId,
       attemptIndex: attempt.index,
-      guess: part === 'artist' ? attempt.guess.artist || (attempt.guess.transcript ?? '') : attempt.guess.title || (attempt.guess.transcript ?? ''),
+      guess: interpreted[part] || (part === 'artist' ? attempt.guess.artist : attempt.guess.title) || (attempt.guess.transcript ?? ''),
       verdict: v,
       approved: v === 'correct' ? true : null,
     };

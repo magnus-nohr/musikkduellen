@@ -142,7 +142,7 @@ describe('single mode, full flow over sockets', () => {
     const r = await setupRoom(h, { mode: 'single', targetPoints: 2 });
     const s0 = await startMatch(r);
     expect(s0.match?.phase).toBe('round');
-    expect(s0.match?.config).toEqual({ mode: 'single', targetPoints: 2, setsToWin: 1 });
+    expect(s0.match?.config).toEqual({ mode: 'single', targetPoints: 2, setsToWin: 1, tolerance: 'lenient' });
     const played: string[] = [];
 
     // Round 1: p1 artist only (1), p2 steals title (1) → 1–1.
@@ -347,7 +347,7 @@ describe('review and corrections', () => {
   const bowie = [{ id: 'b1', artist: 'David Bowie', title: 'Heroes' }, ...TRACKS];
 
   it('uncertain answer goes to review; host:review awards the point; host:correct reassigns it', async () => {
-    const r = await setupRoom(h, { tracks: bowie });
+    const r = await setupRoom(h, { tracks: bowie, tolerance: 'normal' });
     const round = roundOf(await startMatch(r));
     expect(round.trackId).toBe('b1');
     let s = await play(r, 'p1', round.id, { artist: 'Bowie', title: 'Space Oddity' });
@@ -396,7 +396,7 @@ describe('review and corrections', () => {
   });
 
   it('a rejected uncertain claim lets a later correct steal win the part', async () => {
-    const r = await setupRoom(h, { tracks: bowie });
+    const r = await setupRoom(h, { tracks: bowie, tolerance: 'normal' });
     const round = roundOf(await startMatch(r));
     await play(r, 'p1', round.id, { artist: 'Bowie' });
     // p2 steals with the exact artist: held back behind p1's pending claim, then the round ends (all attempted).

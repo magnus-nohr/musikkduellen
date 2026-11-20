@@ -62,7 +62,7 @@ describe('match creation and players', () => {
     expect(s.players.map((p) => p.name)).toEqual(['Magnus', 'Robert']);
     expect(s.points).toEqual({ p1: 0, p2: 0 });
     expect(s.phase).toBe('ready');
-    expect(s.config).toEqual({ mode: 'single', targetPoints: 10, setsToWin: 1 });
+    expect(s.config).toEqual({ mode: 'single', targetPoints: 10, setsToWin: 1, tolerance: 'lenient' });
   });
 
   it('volleyball mode is first to three sets, max five sets', () => {
@@ -200,7 +200,8 @@ describe('scoring', () => {
   });
 });
 
-describe('uncertain answers and review', () => {
+describe('uncertain answers and review (normal tolerance)', () => {
+  const single = () => createMatch(configForMode('single', 10, 'normal'), players, 'm1');
   it('surname-only artist is uncertain → review after round, approval awards point', () => {
     let s = newRound(single(), BOWIE);
     s = answer(s, 'p1', 'Bowie', 'Heroes', BOWIE).state;
@@ -232,6 +233,15 @@ describe('uncertain answers and review', () => {
     s = answer(s, 'p1', 'Bowie', 'Heroes', BOWIE).state;
     s = must(passAnswer(s, 'p2', s.round!.id)).state;
     expect(resolveReview(s, s.round!.id, {}).ok).toBe(false);
+  });
+});
+
+describe('lenient tolerance (default)', () => {
+  it('surname only and swapped fields score directly', () => {
+    let s = newRound(single(), BOWIE);
+    s = answer(s, 'p1', 'Heroes', 'Bowie', BOWIE).state;
+    expect(s.points.p1).toBe(2);
+    expect(s.round?.attempts[0]?.interpreted).toEqual({ artist: 'Bowie', title: 'Heroes' });
   });
 });
 

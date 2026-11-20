@@ -174,6 +174,27 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
         })}
       </div>
 
+      {round.attempts.some((a) => !a.passed) && (
+        <ul className="space-y-1 text-sm text-mute" data-testid="interpretations">
+          {round.attempts
+            .filter((a) => !a.passed)
+            .map((a) => (
+              <li key={a.index}>
+                {nameOf(match, a.playerId)}:{' '}
+                {(['artist', 'title'] as const)
+                  .filter((part) => a.verdicts[part] !== undefined)
+                  .map((part) => {
+                    const v = a.verdicts[part];
+                    const said = a.interpreted?.[part] || (part === 'artist' ? a.guess.artist : a.guess.title);
+                    const mark = v === 'correct' ? '✓' : v === 'uncertain' ? '?' : '✗';
+                    return `${partLabel[part].toLowerCase()} «${said || '—'}» ${mark}`;
+                  })
+                  .join(' · ')}
+              </li>
+            ))}
+        </ul>
+      )}
+
       {fixing && (
         <div className="w-full rounded-2xl border border-line bg-panel p-4" data-testid="correction-panel">
           <p className="mb-3 font-semibold">Rett poeng for denne låten</p>

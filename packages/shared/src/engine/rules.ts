@@ -5,8 +5,12 @@ export const MAX_POINTS_PER_ROUND = 2;
 
 export const DEFAULT_TARGET_POINTS = 10;
 
-export function configForMode(mode: MatchConfig['mode'], targetPoints = DEFAULT_TARGET_POINTS): MatchConfig {
-  return { mode, targetPoints, setsToWin: mode === 'volley' ? 3 : 1 };
+export function configForMode(
+  mode: MatchConfig['mode'],
+  targetPoints = DEFAULT_TARGET_POINTS,
+  tolerance: NonNullable<MatchConfig['tolerance']> = 'lenient',
+): MatchConfig {
+  return { mode, targetPoints, setsToWin: mode === 'volley' ? 3 : 1, tolerance };
 }
 
 /**

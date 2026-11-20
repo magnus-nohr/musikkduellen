@@ -56,7 +56,7 @@ Telefonene må nå serveren. På samme Wi-Fi: åpne `http://<PC-ens IP-adresse>:
 - Riktig artist = 1 poeng, riktig tittel = 1 poeng (maks 2 per låt).
 - Hver spiller har ett forsøk per låt. Poeng som allerede er delt ut, kan ikke tas igjen.
 - Et sett vinnes av den som har **minst 10 poeng og leder etter en ferdig låt**. Står det likt på/over 10, spilles det videre.
-- Svarmotoren tåler store/små bokstaver, tegnsetting, «The», `&`/«og», remaster-tillegg og én skrivefeil i lengre navn. «Nesten riktige» svar (f.eks. bare «Bowie») vurderes av dere selv når runden er over. Poeng kan rettes manuelt via «Rett poeng».
+- Svarmotoren tåler store/små bokstaver, tegnsetting, «The», `&`/«og», remaster-tillegg, lydlik stavemåte og tall sagt med ord. Velg strenghet i oppsettet: **Raus** (standard – ca. 70 % riktig godkjennes), **Normal** eller **Streng**. Rekkefølgen spiller ingen rolle: appen finner artist og tittel ved hjelp av fasiten. Tvilstilfeller avgjør dere selv når runden er over, og poeng kan rettes via «Rett poeng».
 
 ## Kommandoer
 
