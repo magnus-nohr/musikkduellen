@@ -287,4 +287,33 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.getByTestId('silence-picker').getByRole('radio', { name: '3,5 s' }).click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('md.settings')!).silenceSeconds)).toBe(3.5);
   });
+
+  test('navn gjenkjennes selv om talegjenkjenningen skriver dem litt feil, og et feilhørt navn kan læres', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', voiceDefaultApplied: true }));
+      localStorage.setItem('md.setup', JSON.stringify({ names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, categories: [] }));
+    });
+    await page.goto('http://standalone.test/');
+    // Learn: the recogniser hears «mangfold» when Magnus shouts
+    await page.getByTestId('voice-test').click();
+    await page.evaluate(() => (window as any).__dictation.final('mangfold'));
+    await page.getByTestId('learn-p1').click();
+    await expect(page.locator('#wake-0')).toHaveValue('mangfold');
+    await page.getByTestId('voice-test').click(); // stop the test
+
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('mic-status')).toContainText('Lytter etter navn');
+    await page.evaluate(() => (window as any).__dictation.partial('Roberts'));
+    await expect(page.getByTestId('answer-panel')).toContainText('ROBERT SVARER');
+    await page.getByTestId('pass-answer').click();
+    await expect(page.getByTestId('steal-panel')).toBeVisible();
+    await page.evaluate(() => (window as any).__dictation.partial('mangfold'));
+    await expect(page.getByTestId('answer-panel')).toContainText('MAGNUS SVARER');
+  });
 });

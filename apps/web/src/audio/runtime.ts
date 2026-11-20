@@ -66,6 +66,19 @@ export function isQuizmasterEcho(transcript: string): boolean {
 }
 
 /**
+ * While (or just after) the quizmaster speaks, drop only what could be its own voice: anything sharing
+ * a word with what it said recently. A player shouting «Robert!» during «Neste låt!» is NOT dropped,
+ * but «Robert» picked up from «Robert kan stjele!» is.
+ */
+export function quizmasterEchoRisk(transcript: string): boolean {
+  if (!quizmasterRecentlySpoke()) return false;
+  const words = tokensOf(transcript).filter((w) => w.length >= 3);
+  if (!words.length) return false;
+  const now = Date.now();
+  return recentLines.some((l) => now - l.at < 15_000 && words.some((w) => l.tokens.has(w)));
+}
+
+/**
  * True while the quizmaster speaks (and shortly after). Name-spotting is suppressed then,
  * otherwise «Magnus får prøve seg!» from the speakers would register as Magnus buzzing.
  */

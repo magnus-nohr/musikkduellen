@@ -283,7 +283,16 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                   <p className="text-mute">
                     Første gang spør nettleseren om lov til å bruke mikrofonen. Lyden gjøres om til tekst av Anthropics taletjeneste; siden får bare ordene, aldri lyden. Buzzerne virker alltid i tillegg.
                   </p>
-                  <VoiceTest players={players} />
+                  <VoiceTest
+                    players={players}
+                    onLearn={(playerId, phrase) => {
+                      const i = playerId === 'p2' ? 1 : 0;
+                      const wake = [...setup.wake] as [string, string];
+                      const list = wake[i]!.split(',').map((w) => w.trim()).filter(Boolean);
+                      if (phrase && !list.includes(phrase)) wake[i] = [...list, phrase].slice(-5).join(', ');
+                      setup.update({ wake });
+                    }}
+                  />
                 </div>
               )}
               {settings.answerMethod === 'voice' && voiceAvailable === 'no' && (

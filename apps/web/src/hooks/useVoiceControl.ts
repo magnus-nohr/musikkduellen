@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
 import { eligibleBuzzers, openParts } from '@musikkduellen/shared';
 import { act } from '../net/client';
-import { getSpeechProvider, isQuizmasterEcho, quizmasterRecentlySpoke } from '../audio/runtime';
+import { getSpeechProvider, isQuizmasterEcho, quizmasterEchoRisk } from '../audio/runtime';
 import { gateProvider } from '../speech/DictationProvider';
 import { SpeechController } from '../speech/SpeechController';
 import type { SpeechStatus } from '../speech/types';
@@ -62,7 +62,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
     if (!enabled) return;
     const raw = getSpeechProvider();
     // Drop everything heard while the quizmaster speaks, so its own voice never becomes a buzz or an answer.
-    const provider = gateProvider(raw, (r) => quizmasterRecentlySpoke() || isQuizmasterEcho(r.transcript));
+    const provider = gateProvider(raw, (r) => quizmasterEchoRisk(r.transcript) || isQuizmasterEcho(r.transcript));
     let cancelled = false;
     let cleanup: (() => void) | null = null;
     void (async () => {

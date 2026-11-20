@@ -186,3 +186,22 @@ describe('very lenient (≈50 %)', () => {
     expect(judgePart('Abba', key('Aha', 'x'), 'artist', { tolerance: 'veryLenient' }).verdict).toBe('incorrect');
   });
 });
+
+describe('forgiving name spotting (speech recognition mangles names)', () => {
+  const players: Player[] = [
+    { id: 'p1', name: 'Magnus', wakePhrases: [] },
+    { id: 'p2', name: 'Robert', wakePhrases: [] },
+  ];
+  const who = (t: string) => detectName(t, players)?.playerId ?? null;
+  it('accepts typical misrecognitions', () => {
+    for (const t of ['Roberts', 'Robbert', 'Rober', 'robot', 'Roberto', 'Robært', 'rob ert', 'Robert!', 'eh Robert']) expect(who(t), t).toBe('p2');
+    for (const t of ['Magnes', 'Mangus', 'Magnum', 'Magnussen', 'Magnu', 'Magnus.', 'Magnis']) expect(who(t), t).toBe('p1');
+  });
+  it('still ignores unrelated words', () => {
+    for (const t of ['for en fin låt', 'jeg vet ikke', 'magi', 'rett', 'bare spill', 'bra', 'mange']) expect(who(t), t).toBeNull();
+  });
+  it('learned phrases (what the recogniser actually hears) work as names', () => {
+    const ps: Player[] = [{ id: 'p1', name: 'Magnus', wakePhrases: ['mangfold'] }, players[1]!];
+    expect(detectName('mangfold', ps)?.playerId).toBe('p1');
+  });
+});

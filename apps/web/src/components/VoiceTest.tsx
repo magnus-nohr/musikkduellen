@@ -24,7 +24,7 @@ export function useVoiceAvailable(): 'checking' | 'yes' | 'no' {
  * Voice test for the single-screen page (platform dictation): one click starts listening,
  * and the page shows what it heard and how it interprets it.
  */
-export function VoiceTest({ players }: { players: Player[] }) {
+export function VoiceTest({ players, onLearn }: { players: Player[]; onLearn?: (playerId: string, phrase: string) => void }) {
   const [status, setStatus] = useState<SpeechStatus>(getSpeechProvider().status);
   const [message, setMessage] = useState<string | undefined>();
   const [heard, setHeard] = useState('');
@@ -80,6 +80,16 @@ export function VoiceTest({ players }: { players: Player[] }) {
           </p>
         </div>
       )}
+      {heard && onLearn && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="learn-name">
+          <span className="text-mute">Var dette et navn som ikke ble gjenkjent? Lær appen det:</span>
+          {players.map((p) => (
+            <Button key={p.id} size="sm" onClick={() => onLearn(p.id, learnablePhrase(heard))} data-testid={`learn-${p.id}`}>
+              «{learnablePhrase(heard)}» = {p.name}
+            </Button>
+          ))}
+        </div>
+      )}
       {message && !listening && <p role="status" className="text-sm text-gold">{message}</p>}
     </div>
   );
@@ -108,4 +118,10 @@ export function VoiceSwitch({ compact = false }: { compact?: boolean }) {
       🎙️ {compact ? 'Slå på stemmestyring' : 'Svar med stemmen i stedet'}
     </Button>
   );
+}
+
+/** The part of what was heard worth remembering as a name: the whole thing if short, else the first two words. */
+export function learnablePhrase(heard: string): string {
+  const words = heard.replace(/[.,!?]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.slice(0, words.length <= 2 ? words.length : 2).join(' ').toLowerCase();
 }
