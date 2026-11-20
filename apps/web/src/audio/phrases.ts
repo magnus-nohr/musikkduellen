@@ -63,8 +63,11 @@ function nameOf(ctx: PhraseContext, id: string | null | undefined): string {
 }
 
 function partWord(part: AnswerPart): string {
-  return part === 'artist' ? 'artist' : 'låt';
+  return part === 'artist' ? 'artist' : part === 'film' ? 'film' : 'låt';
 }
+
+const FILM_RIGHT = ['Riktig film!', 'Helt riktig, det er filmen!', 'Kinokunnskap på topp!'];
+const FILM_WRONG = ['Feil film!', 'Det var ikke den filmen.', 'Nei, annen film!'];
 
 function pointsWord(n: number): string {
   return n === 1 ? 'ett poeng' : n === 2 ? 'to poeng' : `${n} poeng`;
@@ -89,6 +92,11 @@ function judgedLine(
 
   const v = e.verdicts;
   const got = new Set<AnswerPart>(e.awarded);
+  if ('film' in v) {
+    if (got.has('film')) return { banner: 'RIKTIG FILM! +1', speech: pick(FILM_RIGHT, rng), tone: 'good' };
+    if (v.film === 'uncertain') return { banner: 'NESTEN …', speech: UNCERTAIN, tone: 'info' };
+    return { banner: 'FEIL FILM', speech: pick(FILM_WRONG, rng), tone: 'bad' };
+  }
   const artistOk = got.has('artist');
   const titleOk = got.has('title');
   const uncertain = (Object.entries(v) as Array<[AnswerPart, Verdict]>)
@@ -152,7 +160,13 @@ export function lineForEvent(event: GameEvent, ctx: PhraseContext, rng: () => nu
       const name = nameOf(ctx, event.playerId);
       const n = event.parts.length;
       const what =
-        n >= 2 ? 'Både artist og tittel står åpne.' : event.parts[0] === 'artist' ? 'Hvem er artisten?' : 'Hva heter låten?';
+        n >= 2
+          ? 'Både artist og tittel står åpne.'
+          : event.parts[0] === 'artist'
+            ? 'Hvem er artisten?'
+            : event.parts[0] === 'film'
+              ? 'Hvilken film er det?'
+              : 'Hva heter låten?';
       return {
         banner: `${up(name)} KAN STJELE ${n} POENG!`,
         speech: `${name} kan stjele ${pointsWord(n)}! ${what}`,
@@ -169,7 +183,7 @@ export function lineForEvent(event: GameEvent, ctx: PhraseContext, rng: () => nu
       if (event.via === 'review') {
         return {
           banner: `GODKJENT! +1 ${up(partWord(event.part))} TIL ${up(name)}`,
-          speech: `Godkjent! ${name} får poenget for ${event.part === 'artist' ? 'artisten' : 'tittelen'}.`,
+          speech: `Godkjent! ${name} får poenget for ${event.part === 'artist' ? 'artisten' : event.part === 'film' ? 'filmen' : 'tittelen'}.`,
           tone: 'good',
         };
       }
@@ -179,7 +193,7 @@ export function lineForEvent(event: GameEvent, ctx: PhraseContext, rng: () => nu
     case 'roundComplete': {
       if (event.reason === 'skipped') return { banner: 'HOPPET OVER', speech: 'Vi hopper over denne!', tone: 'info' };
       if (event.reason === 'allAwarded') return null; // the judged answer already announced it
-      const nobody = !event.awards.artist && !event.awards.title;
+      const nobody = !event.awards.artist && !event.awards.title && !event.awards.film;
       return {
         banner: 'FASIT',
         speech: nobody ? `${pick(LINES.noAnswer, rng)} ${pick(LINES.reveal, rng)}` : pick(LINES.reveal, rng),

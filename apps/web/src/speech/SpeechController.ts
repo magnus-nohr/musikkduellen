@@ -29,6 +29,13 @@ export interface SpeechControllerOptions {
   staleMs?: number;
   /** Start the provider automatically when arming (default true). */
   autoStart?: boolean;
+  /**
+   * Keep capturing after onAnswerFinal until disarmed (default false). Later speech is appended and
+   * onAnswerFinal fires again with the whole answer – so a title said a second after the artist is kept.
+   */
+  keepListening?: boolean;
+  /** Extra settle time when the answer so far looks incomplete (only artist or only title heard). Default settleMs * 2. */
+  incompleteSettleMs?: number;
   /** Clock (for tests). */
   now?: () => number;
 }
@@ -85,6 +92,10 @@ export class SpeechController {
   private readonly interimSettleMs: number;
   private readonly staleMs: number;
   private readonly autoStart: boolean;
+  private readonly keepListening: boolean;
+  private readonly incompleteSettleMs: number;
+  /** How many parts the current answer should contain (2 = artist + title, 1 = one part left / film). */
+  private expectParts = 2;
   private readonly now: () => number;
 
   constructor(
@@ -96,6 +107,8 @@ export class SpeechController {
     this.interimSettleMs = opts?.interimSettleMs ?? this.settleMs * 2;
     this.staleMs = opts?.staleMs ?? 400;
     this.autoStart = opts?.autoStart ?? true;
+    this.keepListening = opts?.keepListening ?? false;
+    this.incompleteSettleMs = opts?.incompleteSettleMs ?? this.settleMs * 2;
     this.now = opts?.now ?? (() => Date.now());
     this.unsub = provider.onResult((r) => this.handle(r));
   }
@@ -130,7 +143,8 @@ export class SpeechController {
   }
 
   /** Start capturing the answer of `playerId`. A leading repetition of the player's own name is stripped. */
-  armAnswer(token: string, playerId: string): void {
+  armAnswer(token: string, playerId: string, expectParts = 2): void {
+    this.expectParts = expectParts;
     if (this._mode === 'answer' && this.token === token && this.responder === playerId) return; // idempotent
     this.clearSettle();
     this.resetAnswer();
@@ -204,7 +218,8 @@ export class SpeechController {
     const stale = this.isStale(norm);
     this.lastHeard = { norm, at: this.now(), isFinal: r.isFinal };
     if (this._mode === 'off') return;
-    if (stale) return;
+    // In answer mode an in-flight phrase («Robert, U2 …») is welcome: the leading name is stripped instead.
+    if (stale && this._mode !== 'answer') return;
 
     try {
       this.events.onHeard?.(transcript, r.isFinal);
@@ -258,7 +273,14 @@ export class SpeechController {
     }
     if (!draftText) return;
     const token = this.token;
-    const wait = r.isFinal ? this.settleMs : this.interimSettleMs;
+    let wait = r.isFinal ? this.settleMs : this.interimSettleMs;
+    if (this.expectParts >= 2) {
+      // Only one part heard so far (e.g. the artist, then a pause before the title): wait longer.
+      const p = parseUtterance(draftText);
+      const words = draftText.split(' ').filter(Boolean).length;
+      const incomplete = p.confidence === 'none' ? words < 3 : !p.artist || !p.title;
+      if (incomplete) wait = Math.max(wait, this.incompleteSettleMs);
+    }
     this.settleTimer = setTimeout(() => {
       this.settleTimer = null;
       if (this._mode !== 'answer' || this.token !== token) return;
@@ -274,6 +296,11 @@ export class SpeechController {
     const transcript = this.composeDraft();
     const confs = this.finalConfidences.filter((c) => c > 0);
     const confidence = confs.length ? Math.min(...confs) : this.finals.length ? 0 : 0.3;
+    if (this.keepListening) {
+      // Stay armed: anything said next is appended and reported again with the full answer.
+      if (transcript) this.events.onAnswerFinal({ transcript, parsed: parseUtterance(transcript), confidence });
+      return;
+    }
     this.resetAnswer();
     this._mode = 'off';
     this.token = null;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
-import { eligibleBuzzers } from '@musikkduellen/shared';
+import { eligibleBuzzers, openParts } from '@musikkduellen/shared';
 import { act } from '../net/client';
 import { getSpeechProvider, isQuizmasterEcho, quizmasterRecentlySpoke } from '../audio/runtime';
 import { gateProvider } from '../speech/DictationProvider';
@@ -8,6 +8,15 @@ import { SpeechController } from '../speech/SpeechController';
 import type { SpeechStatus } from '../speech/types';
 import { useSettings } from '../store/settings';
 import { useDraft } from '../store/ui';
+
+/** «Filmen er Titanic» / «det er fra Titanic» → «Titanic» (the judge also searches the whole sentence). */
+export function filmFromSpeech(t: string): string {
+  return t
+    .replace(/^\s*(eh+m*|øh+m*|hm+|ja|jo|ok(ei)?)[\s,]+/i, '')
+    .replace(/^(det er |det var |jeg tror |tror )?(fra |filmen |the movie |movie )?(er |heter |is )?(fra )?(filmen )?/i, '')
+    .replace(/[.!?]+$/, '')
+    .trim();
+}
 
 export interface VoiceStatus {
   enabled: boolean;
@@ -37,6 +46,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
   const [mode, setMode] = useState<'off' | 'buzz' | 'answer'>('off');
   const [readyTick, setReadyTick] = useState(0);
   const ctrl = useRef<SpeechController | null>(null);
+  const filmRound = () => !!stateRef.current?.match?.round?.parts?.includes('film');
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -72,11 +82,20 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
           onAnswerDraft({ transcript, parsed }) {
             const d = useDraft.getState().draft;
             if (!d || d.edited) return;
-            useDraft.getState().patch({ transcript, artist: parsed.artist || d.artist, title: parsed.title || d.title, parseConfidence: parsed.confidence });
+            if (filmRound()) {
+              useDraft.getState().patch({ transcript, film: filmFromSpeech(transcript), parseConfidence: 'high', finalAt: null });
+              return;
+            }
+            // New words arrived: stop any auto-submit countdown until the answer settles again.
+            useDraft.getState().patch({ transcript, artist: parsed.artist || d.artist, title: parsed.title || d.title, parseConfidence: parsed.confidence, finalAt: null });
           },
           onAnswerFinal({ transcript, parsed, confidence }) {
             const d = useDraft.getState().draft;
             if (!d || d.edited) return;
+            if (filmRound()) {
+              useDraft.getState().patch({ transcript, film: filmFromSpeech(transcript), finalAt: Date.now(), confidence, parseConfidence: 'high' });
+              return;
+            }
             const unparsed = parsed.confidence === 'none';
             useDraft.getState().patch({
               transcript,
@@ -92,7 +111,8 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
           },
         },
         // Platform dictation delivers settled phrases a bit later than the Web Speech API: wait longer.
-        { autoStart: !raw.requiresGesture, settleMs: raw.requiresGesture ? 2000 : 1200 },
+        // Keep listening until the answer is actually sent, so a pause between artist and title is fine.
+        { autoStart: !raw.requiresGesture, settleMs: raw.requiresGesture ? 1800 : 1200, incompleteSettleMs: 3500, keepListening: true },
       );
       ctrl.current = c;
       setReadyTick((n) => n + 1);
@@ -132,7 +152,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
       c.armBuzz(`${round.id}:${round.attempted.length}`, eligibleBuzzers(match as never));
       setMode('buzz');
     } else if (round.status === 'answering' && round.responder) {
-      c.armAnswer(`${round.id}:${round.responder}`, round.responder);
+      c.armAnswer(`${round.id}:${round.responder}`, round.responder, openParts(round).length);
       setMode('answer');
     } else {
       c.disarm();

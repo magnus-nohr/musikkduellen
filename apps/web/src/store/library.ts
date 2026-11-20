@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { TrackKey } from '@musikkduellen/shared';
 import { DEMO_TRACKS, demoTrackUrl } from '../music/demoTracks';
-import { checkAudioFile, decadeCategory, fileFingerprint, genreCategory, readTrackMetadata } from '../music/metadata';
+import { checkAudioFile, decadeCategory, fileFingerprint, filmFromAlbum, genreCategory, readTrackMetadata } from '../music/metadata';
 import type { MusicSource, SourceKind } from '../music/sources';
 import { relativePath, selectAudioFiles } from '../music/folderImport';
 import { MAX_TRACKS } from '@musikkduellen/shared';
@@ -14,6 +14,9 @@ export interface LibTrack {
   title: string;
   artistAliases: string[];
   titleAliases: string[];
+  /** Film the song is from (answer in Movies mode). */
+  film?: string;
+  filmAliases?: string[];
   categories: string[];
   year?: number;
   genre?: string;
@@ -48,12 +51,13 @@ interface LibraryStore {
   addDemo(): void;
   removeDemo(): void;
   importFiles(files: File[], opts?: ImportOptions): Promise<ImportReport>;
-  updateTrack(id: string, patch: Partial<Pick<LibTrack, 'artist' | 'title' | 'artistAliases' | 'titleAliases' | 'categories'>>): void;
+  updateTrack(id: string, patch: Partial<Pick<LibTrack, 'artist' | 'title' | 'artistAliases' | 'titleAliases' | 'categories' | 'film' | 'filmAliases'>>): void;
   removeTrack(id: string): void;
   clearLocal(): void;
 }
 
 const LIB_KEY = 'md.library';
+const DEMO_FILMS = ['Fjordens hemmelighet', 'Operasjon Mørketid', 'Kaptein Kråke', 'Siste tog til Bodø', 'Midnattssol', 'Isbjørnens hevn', 'Byen som aldri sov', 'Mysteriet på Lindesnes'];
 const files = new Map<string, File>();
 const urls = new Map<string, string>();
 
@@ -67,7 +71,18 @@ function persist(tracks: LibTrack[]) {
 }
 
 function initial(): LibTrack[] {
-  return load<Persisted[]>(LIB_KEY, []).map((t) => ({ ...t, available: t.source === 'demo' }));
+  return load<Persisted[]>(LIB_KEY, []).map((t) => {
+    const track: LibTrack = { ...t, available: t.source === 'demo' };
+    // Older saved demo tracks had no film: give them their fictional film so Movies mode works.
+    if (t.source === 'demo' && !t.film) {
+      const i = DEMO_TRACKS.findIndex((d) => d.id === t.id);
+      if (i >= 0) {
+        track.film = DEMO_FILMS[i % DEMO_FILMS.length];
+        if (!track.categories.includes('Film')) track.categories = [...track.categories, 'Film'];
+      }
+    }
+    return track;
+  });
 }
 
 function needsReview(t: Pick<LibTrack, 'artist' | 'title'>) {
@@ -82,14 +97,16 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
 
   addDemo() {
     const existing = new Set(get().tracks.map((t) => t.id));
-    const demo: LibTrack[] = DEMO_TRACKS.filter((d) => !existing.has(d.id)).map((d) => ({
+    const demo: LibTrack[] = DEMO_TRACKS.filter((d) => !existing.has(d.id)).map((d, i) => ({
       id: d.id,
       source: 'demo',
       artist: d.artist,
       title: d.title,
       artistAliases: [],
       titleAliases: [],
-      categories: d.categories,
+      categories: [...d.categories, 'Film'],
+      // Fictional films so Movies mode can be tried with the demo music.
+      film: DEMO_FILMS[i % DEMO_FILMS.length],
       durationSec: d.durationSec,
       available: true,
       needsReview: false,
@@ -145,7 +162,8 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
           } catch {
             meta = {};
           }
-          const categories = [decadeCategory(meta.year), genreCategory(meta.genre)].filter((c): c is string => !!c);
+          const film = filmFromAlbum(meta.album);
+          const categories = [decadeCategory(meta.year), genreCategory(meta.genre), film ? 'Film' : null].filter((c): c is string => !!c);
           const t: LibTrack = {
             id,
             source: 'local',
@@ -156,6 +174,7 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
             categories,
             year: meta.year,
             genre: meta.genre,
+            film,
             fileName: relativePath(file),
             durationSec: meta.durationSec,
             available: true,
@@ -221,8 +240,13 @@ export function toTrackKeys(tracks: LibTrack[]): TrackKey[] {
     title: t.title,
     artistAliases: t.artistAliases.filter(Boolean),
     titleAliases: t.titleAliases.filter(Boolean),
+    ...(t.film?.trim() ? { film: t.film.trim(), filmAliases: (t.filmAliases ?? []).filter(Boolean) } : {}),
     categories: t.categories,
   }));
+}
+
+export function filmTracks(tracks: LibTrack[]): LibTrack[] {
+  return playableTracks(tracks).filter((t) => !!t.film?.trim());
 }
 
 export function allCategories(tracks: LibTrack[]): Array<{ name: string; count: number }> {

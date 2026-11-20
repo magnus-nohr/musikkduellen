@@ -45,6 +45,7 @@ export interface AnswerDraft {
   playerId: string;
   artist: string;
   title: string;
+  film: string;
   transcript: string;
   /** User typed in the fields → never overwrite with speech. */
   edited: boolean;
@@ -64,7 +65,7 @@ interface DraftStore {
 export const useDraft = create<DraftStore>((set, get) => ({
   draft: null,
   reset(token, playerId) {
-    set({ draft: { token, playerId, artist: '', title: '', transcript: '', edited: false, finalAt: null, confidence: 0, parseConfidence: 'none' } });
+    set({ draft: { token, playerId, artist: '', title: '', film: '', transcript: '', edited: false, finalAt: null, confidence: 0, parseConfidence: 'none' } });
   },
   patch(p) {
     const d = get().draft;

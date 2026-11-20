@@ -44,6 +44,24 @@ export function stripTitleNoise(raw: string): string {
   return s.trim();
 }
 
+/**
+ * Junk that MP3 file names and tags often carry but that is not part of the song title:
+ * "Official Video", "Lyrics", "HD", "320kbps", "Remastered 2011", site names, track numbers …
+ */
+const TRAILING_JUNK =
+  /(\s*[-–—|:]?\s*(official|offisiell|music|musikk|lyric|lyrics|video|audio|visualizer|hd|hq|4k|1080p|720p|full|album|single|radio|edit|version|versjon|remaster(ed)?|remastered\s+\d{4}|\d{4}\s+remaster(ed)?|mono|stereo|explicit|clean|original|mix|extended|\d{2,3}\s?kbps|mp3|flac|www\.\S+|\S+\.(com|net|org|no|ru)))+\s*$/i;
+
+export function stripFileNameJunk(raw: string): string {
+  let s = (raw ?? '').replace(/_/g, ' ');
+  s = s.replace(/^\s*\d{1,3}\s*[-.)]\s*/, ''); // leading track number "01 - " / "07. "
+  let prev = '';
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(TRAILING_JUNK, '').trim();
+  }
+  return s || (raw ?? '').trim();
+}
+
 export function stripArtistNoise(raw: string): string {
   let s = raw ?? '';
   s = s.replace(/\s*[([{][^)\]}]*[)\]}]\s*/g, ' ');
@@ -56,7 +74,16 @@ export function normalizeArtist(raw: string): string {
 }
 
 export function normalizeTitle(raw: string): string {
-  return stripLeadingArticle(basicNormalize(stripTitleNoise(raw)));
+  return stripLeadingArticle(basicNormalize(stripFileNameJunk(stripTitleNoise(raw))));
+}
+
+/** Film names: also drop soundtrack labels like "(Original Motion Picture Soundtrack)" or "- OST". */
+export function normalizeFilm(raw: string): string {
+  const s = (raw ?? '')
+    .replace(/\s*[([{][^)\]}]*(soundtrack|motion picture|ost|score|filmmusikk|fra filmen|from the)[^)\]}]*[)\]}]/gi, ' ')
+    .replace(/\s*[-–—:]\s*(original\s+)?(motion picture\s+)?(soundtrack|ost|score)\s*$/i, ' ')
+    .replace(/\b(original\s+)?(motion picture\s+)?soundtrack\b/gi, ' ');
+  return normalizeTitle(s);
 }
 
 /** Space-insensitive form, e.g. "u 2" -> "u2", "ac dc" -> "acdc". */

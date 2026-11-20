@@ -40,6 +40,12 @@ Forklaring: ✅ implementert og automatisk testet · 🟢 implementert, manuelt 
 - ⬜ Testing i ekte Chrome/Edge/Firefox/Safari (bare Chromium-motoren er tilgjengelig i utviklingsmiljøet)
 - ⬜ Automatisk tilgjengelighetsrevisjon (axe) og skjermlesertest
 
+## Nytt etter prøvespill
+- ✅ Lytter videre etter artisten til svaret er sendt (pause før tittel går fint)
+- ✅ Quiztype «🎬 Movies»: gjett filmen låten er fra
+- ✅ «Svært raus» (≈ 50 %) og automatisk fjerning av filnavnstøy i titler
+- ✅ «Kvalitetssikre med Claude» (testet med simulert Claude; 🟡 ikke med ekte Claude-svar)
+
 ## Kjente begrensninger
 - Aktive rom lagres i minnet: serveromstart avslutter pågående kamper.
 - Kontinuerlig talegjenkjenning kan stoppe av seg selv i Chrome (appen starter den på nytt), og musikk fra høyttalerne kan forstyrre. Hodetelefoner eller lavere musikkvolum hjelper.

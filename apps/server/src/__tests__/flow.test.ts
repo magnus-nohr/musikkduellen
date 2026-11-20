@@ -152,13 +152,13 @@ describe('single mode, full flow over sockets', () => {
     let s = await play(r, 'p1', round.id, { artist: t.artist, title: 'Feil tittel' });
     expect(s.match?.points).toEqual({ p1: 1, p2: 0 });
     expect(s.match?.round?.status).toBe('open');
-    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: null });
+    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: null, film: null });
     expect(r.host.events).toContainEqual({ type: 'stealOpen', playerId: 'p2', parts: ['title'] });
     s = await play(r, 'p2', round.id, { artist: t.artist, title: t.title });
     expect(r.host.events).toContainEqual({ type: 'buzz', playerId: 'p2', steal: true });
     expect(s.match?.round?.status).toBe('complete');
     expect(s.match?.round?.endReason).toBe('allAwarded');
-    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: 'p2' });
+    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: 'p2', film: null });
     expect(s.match?.points).toEqual({ p1: 1, p2: 1 });
     expect(s.match?.ledger.map((e) => [e.playerId, e.part, e.delta, e.kind])).toEqual([
       ['p1', 'artist', 1, 'answer'],
@@ -304,7 +304,7 @@ describe('rounds ending without a winner', () => {
     expect(s.match?.round?.reveal).toEqual({ artist: t.artist, title: t.title });
     expect(s.match?.points).toEqual({ p1: 0, p2: 0 });
     expect(s.match?.ledger).toEqual([]);
-    expect(r.p1.events).toContainEqual({ type: 'roundComplete', reason: 'revealed', awards: { artist: null, title: null } });
+    expect(r.p1.events).toContainEqual({ type: 'roundComplete', reason: 'revealed', awards: { artist: null, title: null, film: null } });
     expect((await r.host.emit('host:endRound', { roundId: round.id, reason: 'revealed' })).error).toBe('NOT_ALLOWED');
   });
 
@@ -374,7 +374,7 @@ describe('review and corrections', () => {
     expect(await r.host.emit('host:review', { roundId: round.id, decisions: { [claims[0]!.id]: true } })).toEqual({ ok: true });
     s = await r.host.waitFor((st) => st.match?.round?.status === 'complete');
     expect(s.match?.points).toEqual({ p1: 1, p2: 0 });
-    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: null });
+    expect(s.match?.round?.awards).toEqual({ artist: 'p1', title: null, film: null });
     expect(s.match?.ledger.at(-1)).toMatchObject({ playerId: 'p1', part: 'artist', delta: 1, kind: 'review' });
     expect(r.host.events).toContainEqual({ type: 'awarded', playerId: 'p1', part: 'artist', via: 'review' });
 
@@ -401,12 +401,12 @@ describe('review and corrections', () => {
     await play(r, 'p1', round.id, { artist: 'Bowie' });
     // p2 steals with the exact artist: held back behind p1's pending claim, then the round ends (all attempted).
     let s = await play(r, 'p2', round.id, { artist: 'David Bowie', title: 'Heroes' });
-    expect(s.match?.round?.awards).toEqual({ artist: null, title: 'p2' });
+    expect(s.match?.round?.awards).toEqual({ artist: null, title: 'p2', film: null });
     expect(s.match?.round?.status).toBe('review');
     const pending = s.match!.round!.claims.artist.find((c) => c.approved === null)!;
     expect(await r.host.emit('host:review', { roundId: round.id, decisions: { [pending.id]: false } })).toEqual({ ok: true });
     s = await r.host.waitFor((st) => st.match?.round?.status === 'complete');
-    expect(s.match?.round?.awards).toEqual({ artist: 'p2', title: 'p2' });
+    expect(s.match?.round?.awards).toEqual({ artist: 'p2', title: 'p2', film: null });
     expect(s.match?.points).toEqual({ p1: 0, p2: 2 });
   });
 });

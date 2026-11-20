@@ -163,3 +163,26 @@ describe('detectName (spoken name, not voice identity)', () => {
     expect(confusableNames(players)).toHaveLength(0);
   });
 });
+
+describe('file-name junk in titles', () => {
+  it('ignores typical MP3 file-name noise in the answer key', () => {
+    expect(normalizeTitle('Africa (Official Video) [HD] 320kbps')).toBe('africa');
+    expect(normalizeTitle('07. Take On Me - Official Music Video')).toBe('take on me');
+    expect(normalizeTitle('Wonderwall - Remastered')).toBe('wonderwall');
+    expect(normalizeTitle('Hotel California Lyrics www.mp3site.com')).toBe('hotel california');
+    expect(judgePart('Take on me', key('a-ha', '07. Take On Me - Official Music Video HD'), 'title').verdict).toBe('correct');
+  });
+  it('keeps real words that only look like junk inside the title', () => {
+    expect(normalizeTitle('Video Killed the Radio Star')).toBe('video killed the radio star');
+    expect(normalizeTitle('Live and Let Die')).toBe('live and let die');
+  });
+});
+
+describe('very lenient (≈50 %)', () => {
+  it('accepts half-right titles that lenient rejects', () => {
+    const k = key('Toto', 'Hold the Line');
+    expect(judgePart('Hold the light', k, 'title', { tolerance: 'veryLenient' }).verdict).toBe('correct');
+    expect(judgePart('Coldplay', key('U2', 'One'), 'artist', { tolerance: 'veryLenient' }).verdict).toBe('incorrect');
+    expect(judgePart('Abba', key('Aha', 'x'), 'artist', { tolerance: 'veryLenient' }).verdict).toBe('incorrect');
+  });
+});

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { AnswerPart, PartClaim, PublicMatchState } from '@musikkduellen/shared';
-import { eligibleBuzzers, openParts } from '@musikkduellen/shared';
+import { eligibleBuzzers, openParts, roundParts } from '@musikkduellen/shared';
 import { act } from '../net/client';
 import { useSettings } from '../store/settings';
 import { useUi } from '../store/ui';
 import { useCountdown } from '../hooks/useCountdown';
 import { Button, Pill } from './ui';
 
-const partLabel: Record<AnswerPart, string> = { artist: 'Artist', title: 'Tittel' };
+const partLabel: Record<AnswerPart, string> = { artist: 'Artist', title: 'Tittel', film: 'Film' };
 
 function nameOf(match: PublicMatchState, id: string | null) {
   return match.players.find((p) => p.id === id)?.name ?? 'Ingen';
@@ -100,8 +100,8 @@ export function OpenPanel({ match, voiceMode }: { match: PublicMatchState; voice
 /** Uncertain interpretations are decided after the round, when the answer key is visible to everyone. */
 export function ReviewPanel({ match }: { match: PublicMatchState }) {
   const round = match.round!;
-  const pending: Array<{ part: AnswerPart; claim: PartClaim }> = (['artist', 'title'] as const).flatMap((part) =>
-    round.claims[part].filter((c) => c.verdict === 'uncertain' && c.approved === null).map((claim) => ({ part, claim })),
+  const pending: Array<{ part: AnswerPart; claim: PartClaim }> = roundParts(round).flatMap((part) =>
+    (round.claims[part] ?? []).filter((c) => c.verdict === 'uncertain' && c.approved === null).map((claim) => ({ part, claim })),
   );
   const [decisions, setDecisions] = useState<Record<string, boolean>>({});
   const all = pending.every((p) => typeof decisions[p.claim.id] === 'boolean');
@@ -111,6 +111,7 @@ export function ReviewPanel({ match }: { match: PublicMatchState }) {
       <h2 className="text-center text-3xl font-black text-gold">Den må vi se nærmere på!</h2>
       <p className="mt-1 text-center text-mute">Svaret var nesten riktig. Dere bestemmer – fasiten vises nå som runden er over.</p>
       <p className="my-4 text-center text-2xl font-bold">
+        {round.reveal?.film && roundParts(round).includes('film') ? `${round.reveal.film} · ` : ''}
         {round.reveal?.artist} – {round.reveal?.title}
       </p>
       <ul className="space-y-3">
@@ -155,17 +156,28 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
   return (
     <div className="flex w-full max-w-3xl animate-pop flex-col items-center gap-5 text-center" data-testid="reveal-panel">
       <p className="text-sm font-bold uppercase tracking-[0.3em] text-mute">{round.endReason === 'skipped' ? 'Låten ble hoppet over' : 'Fasit'}</p>
-      <div>
-        <p className="text-4xl font-black leading-tight sm:text-6xl" data-testid="reveal-title">
-          {round.reveal?.title ?? '—'}
-        </p>
-        <p className="mt-2 text-2xl font-semibold text-accent sm:text-3xl" data-testid="reveal-artist">
-          {round.reveal?.artist ?? ''}
-        </p>
-      </div>
+      {roundParts(round).includes('film') ? (
+        <div>
+          <p className="text-4xl font-black leading-tight sm:text-6xl" data-testid="reveal-film">
+            🎬 {round.reveal?.film ?? '—'}
+          </p>
+          <p className="mt-2 text-xl font-semibold text-accent sm:text-2xl">
+            <span data-testid="reveal-title">{round.reveal?.title ?? ''}</span> – <span data-testid="reveal-artist">{round.reveal?.artist ?? ''}</span>
+          </p>
+        </div>
+      ) : (
+        <div>
+          <p className="text-4xl font-black leading-tight sm:text-6xl" data-testid="reveal-title">
+            {round.reveal?.title ?? '—'}
+          </p>
+          <p className="mt-2 text-2xl font-semibold text-accent sm:text-3xl" data-testid="reveal-artist">
+            {round.reveal?.artist ?? ''}
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap justify-center gap-3">
-        {(['artist', 'title'] as const).map((part) => {
-          const who = round.awards[part];
+        {roundParts(round).map((part) => {
+          const who = round.awards[part] ?? null;
           return (
             <Pill key={part} tone={who ? (who === 'p2' ? 'p2' : 'p1') : 'mute'}>
               {partLabel[part]}: {who ? `${nameOf(match, who)} +1` : 'ingen poeng'}
@@ -181,11 +193,11 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
             .map((a) => (
               <li key={a.index}>
                 {nameOf(match, a.playerId)}:{' '}
-                {(['artist', 'title'] as const)
+                {roundParts(round)
                   .filter((part) => a.verdicts[part] !== undefined)
                   .map((part) => {
                     const v = a.verdicts[part];
-                    const said = a.interpreted?.[part] || (part === 'artist' ? a.guess.artist : a.guess.title);
+                    const said = a.interpreted?.[part] || a.guess[part];
                     const mark = v === 'correct' ? '✓' : v === 'uncertain' ? '?' : '✗';
                     return `${partLabel[part].toLowerCase()} «${said || '—'}» ${mark}`;
                   })
@@ -198,15 +210,15 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
       {fixing && (
         <div className="w-full rounded-2xl border border-line bg-panel p-4" data-testid="correction-panel">
           <p className="mb-3 font-semibold">Rett poeng for denne låten</p>
-          {(['artist', 'title'] as const).map((part) => (
+          {roundParts(round).map((part) => (
             <div key={part} className="mb-2 flex flex-wrap items-center justify-center gap-2">
               <span className="w-16 text-left text-mute">{partLabel[part]}</span>
               {[...match.players.map((p) => ({ id: p.id as string | null, name: p.name })), { id: null, name: 'Ingen' }].map((opt) => (
                 <Button
                   key={String(opt.id)}
                   size="sm"
-                  variant={round.awards[part] === opt.id ? 'primary' : 'ghost'}
-                  aria-pressed={round.awards[part] === opt.id}
+                  variant={(round.awards[part] ?? null) === opt.id ? 'primary' : 'ghost'}
+                  aria-pressed={(round.awards[part] ?? null) === opt.id}
                   onClick={() => void act('host:correct', { roundId: round.id, part, to: opt.id })}
                 >
                   {opt.name}

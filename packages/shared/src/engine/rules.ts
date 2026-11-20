@@ -9,8 +9,11 @@ export function configForMode(
   mode: MatchConfig['mode'],
   targetPoints = DEFAULT_TARGET_POINTS,
   tolerance: NonNullable<MatchConfig['tolerance']> = 'lenient',
+  quiz?: MatchConfig['quiz'],
 ): MatchConfig {
-  return { mode, targetPoints, setsToWin: mode === 'volley' ? 3 : 1, tolerance };
+  const c: MatchConfig = { mode, targetPoints, setsToWin: mode === 'volley' ? 3 : 1, tolerance };
+  if (quiz && quiz !== 'music') c.quiz = quiz;
+  return c;
 }
 
 /**
@@ -46,9 +49,14 @@ export function maxSets(setsToWin: number, playerCount = 2): number {
  * "Settball": the player can win the set in the next round
  * (reaching the target and leading even if nobody else scores more than they do).
  */
-export function isSetPoint(points: Record<PlayerId, number>, target: number, playerId: PlayerId): boolean {
+export function isSetPoint(
+  points: Record<PlayerId, number>,
+  target: number,
+  playerId: PlayerId,
+  maxPerRound: number = MAX_POINTS_PER_ROUND,
+): boolean {
   const mine = points[playerId] ?? 0;
-  const best = mine + MAX_POINTS_PER_ROUND;
+  const best = mine + maxPerRound;
   if (best < target) return false;
   const othersMax = Math.max(
     0,

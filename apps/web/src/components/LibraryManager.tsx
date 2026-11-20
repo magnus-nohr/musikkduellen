@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filesFromDrop } from '../music/folderImport';
+import { AiCleanup } from './AiCleanup';
 import { useLibrary, type LibTrack } from '../store/library';
 import { Button, Pill } from './ui';
 
@@ -37,11 +38,23 @@ function TrackRow({ t }: { t: LibTrack }) {
         {t.source === 'demo' ? <Pill tone="accent">Demo</Pill> : <span className="truncate">{t.fileName}</span>}
         {!t.available && <Pill tone="bad">Filen må velges på nytt</Pill>}
         {t.needsReview && <Pill tone="gold">Mangler artist eller tittel</Pill>}
+        {t.film && <Pill tone="accent">🎬 {t.film}</Pill>}
         {t.categories.map((c) => (
           <Pill key={c}>{c}</Pill>
         ))}
       </div>
       {open && (
+        <>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-xs text-mute">Film (for Movies-modus – tomt hvis låten ikke er fra en film)</span>
+            <input defaultValue={t.film ?? ''} onBlur={(e) => update(t.id, { film: e.target.value.trim() || undefined })} className="w-full rounded-lg border border-line bg-bg px-3 py-2" aria-label={`Film for ${t.fileName ?? t.id}`} />
+          </label>
+          <label className="block">
+            <span className="text-xs text-mute">Godkjente alternative filmnavn (komma)</span>
+            <input defaultValue={(t.filmAliases ?? []).join(', ')} onBlur={(e) => update(t.id, { filmAliases: splitList(e.target.value) })} className="w-full rounded-lg border border-line bg-bg px-3 py-2" />
+          </label>
+        </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <label className="block">
             <span className="text-xs text-mute">Godkjente alternative artistnavn (komma)</span>
@@ -56,6 +69,7 @@ function TrackRow({ t }: { t: LibTrack }) {
             <input defaultValue={t.categories.join(', ')} onBlur={(e) => update(t.id, { categories: splitList(e.target.value) })} className="w-full rounded-lg border border-line bg-bg px-3 py-2" />
           </label>
         </div>
+        </>
       )}
     </li>
   );
@@ -174,6 +188,8 @@ export function LibraryManager() {
           </p>
         )}
       </div>
+
+      <AiCleanup />
 
       {tracks.length > 0 && (
         <div className="mt-4">

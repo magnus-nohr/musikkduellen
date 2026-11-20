@@ -34,7 +34,9 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
   const playable = playableTracks(tracks);
   const categories = allCategories(tracks);
   const selectedCats = setup.categories.filter((c) => categories.some((x) => x.name === c));
-  const pool = selectedCats.length ? playable.filter((t) => t.categories.some((c) => selectedCats.includes(c))) : playable;
+  const quiz = setup.quiz ?? 'music';
+  const base = quiz === 'movies' ? playable.filter((t) => !!t.film?.trim()) : playable;
+  const pool = selectedCats.length ? base.filter((t) => t.categories.some((c) => selectedCats.includes(c))) : base;
   const missingLocal = tracks.filter((t) => t.source === 'local' && !t.available).length;
 
   const voiceAvailable = useVoiceAvailable();
@@ -59,6 +61,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
       mode: setup.mode,
       targetPoints: setup.targetPoints,
       tolerance: setup.tolerance ?? 'lenient',
+      quiz,
       categories: selectedCats,
       tracks: toTrackKeys(tracks),
     });
@@ -130,7 +133,22 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             )}
           </Card>
 
-          <Card title="2 · Spillmodus">
+          <Card title="2 · Quiztype og spillmodus">
+            <Segmented
+              label="Quiztype"
+              value={quiz}
+              onChange={(q) => setup.update(q === 'movies' && setup.targetPoints === 10 ? { quiz: q, targetPoints: 5 } : q === 'music' && setup.targetPoints === 5 ? { quiz: q, targetPoints: 10 } : { quiz: q })}
+              options={[
+                { value: 'music', label: '🎵 Musikk', hint: 'Gjett artist og låttittel (1 + 1 poeng)' },
+                { value: 'movies', label: '🎬 Movies', hint: `Gjett filmen låten er fra (1 poeng) · ${playable.filter((t) => !!t.film?.trim()).length} filmlåter` },
+              ]}
+            />
+            {quiz === 'movies' && (
+              <p className="mt-2 text-sm text-mute">
+                Det spilles bare låter som har en film registrert. Svaret er filmens navn – artist og låttittel gir ikke poeng. Legg inn film under «Mer» på hver låt, eller bruk «Kvalitetssikre med Claude» i musikkbiblioteket.
+              </p>
+            )}
+            <div className="mt-4" />
             <Segmented
               label="Spillmodus"
               value={setup.mode}
@@ -166,6 +184,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                   { value: 'lenient', label: 'Raus', hint: 'Ca. 70 % riktig godkjennes (anbefalt med stemme)' },
                   { value: 'normal', label: 'Normal', hint: 'Små feil godkjennes, tvilstilfeller avgjør dere' },
                   { value: 'strict', label: 'Streng', hint: 'Bare riktig stavet (én skrivefeil tillatt)' },
+                  { value: 'veryLenient', label: 'Svært raus', hint: 'Ca. 50 % riktig godkjennes' },
                 ]}
               />
               <p className="mt-2 text-sm text-mute">Rekkefølgen spiller ingen rolle: appen finner selv ut hva som er artist og hva som er tittel.</p>
@@ -203,10 +222,15 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
           <Card title="Start quizen" className="border-accent/40 lg:sticky lg:top-6">
             <div className="mb-4 flex flex-wrap gap-2">
               <Pill tone={pool.length ? 'good' : 'bad'}>{pool.length} låter i spill</Pill>
+              <Pill>{quiz === 'movies' ? '🎬 Movies' : '🎵 Musikk'}</Pill>
               <Pill>{setup.mode === 'volley' ? 'Volleyball (3 sett)' : 'Enkeltspill'}</Pill>
               <Pill>{voiceOn ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
             </div>
-            {pool.length === 0 && <p className="mb-3 text-sm text-gold">Legg til musikk først – for eksempel «Bruk demomusikk».</p>}
+            {pool.length === 0 && (
+              <p className="mb-3 text-sm text-gold">
+                {quiz === 'movies' ? 'Ingen låter har film registrert ennå. Legg inn film på låtene, eller bruk demomusikk.' : 'Legg til musikk først – for eksempel «Bruk demomusikk».'}
+              </p>
+            )}
             {missingLocal > 0 && <p className="mb-3 text-sm text-gold">{missingLocal} låter må velges på nytt fra PC-en før de kan spilles.</p>}
             {err && (
               <p role="alert" className="mb-3 text-bad">

@@ -34,6 +34,7 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
       playerId: responder.id,
       artist: parts.includes('artist') ? (d?.artist ?? '').trim() : '',
       title: parts.includes('title') ? (d?.title ?? '').trim() : '',
+      film: parts.includes('film') ? (d?.film ?? '').trim() : undefined,
       transcript: d?.transcript || undefined,
       source: d?.transcript && !d.edited ? 'speech' : 'typed',
     });
@@ -45,7 +46,7 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
   const autoKey = draft?.finalAt && !draft.edited && !unclear && autoSubmit ? `${token}:${draft.finalAt}` : null;
   const left = useCountdown(autoKey, 3, !!autoKey, submit);
 
-  const edit = (field: 'artist' | 'title') => (v: string) => useDraft.getState().patch({ [field]: v, edited: true });
+  const edit = (field: 'artist' | 'title' | 'film') => (v: string) => useDraft.getState().patch({ [field]: v, edited: true });
 
   return (
     <div className="w-full max-w-2xl animate-pop rounded-[2rem] border-2 bg-panel/95 p-6 shadow-2xl backdrop-blur sm:p-8" style={{ borderColor: color }} data-testid="answer-panel">
@@ -54,13 +55,19 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
         {responder.name.toUpperCase()} SVARER!
       </h2>
       <p className="mb-5 text-center text-mute">
-        {parts.length === 2 ? 'Artist og låttittel – ett poeng for hver.' : parts[0] === 'artist' ? 'Bare artisten gjenstår.' : 'Bare låttittelen gjenstår.'}
+        {parts.includes('film')
+          ? 'Hvilken film er låten fra?'
+          : parts.length === 2
+            ? 'Artist og låttittel – ett poeng for hver.'
+            : parts[0] === 'artist'
+              ? 'Bare artisten gjenstår.'
+              : 'Bare låttittelen gjenstår.'}
       </p>
 
       {voice.enabled && (
         <div className="mb-4 rounded-2xl bg-bg/70 p-4 text-center" aria-live="polite">
           <p className="font-semibold">
-            {voice.mode === 'answer' && voice.status === 'listening' ? '🎙️ Lytter … si for eksempel «Artisten er …, og låten heter …»' : '🎙️ Mikrofonen er ikke aktiv – skriv svaret'}
+            {voice.mode === 'answer' && voice.status === 'listening' ? (parts.includes('film') ? '🎙️ Lytter … si navnet på filmen' : '🎙️ Lytter … si for eksempel «Artisten er …, og låten heter …»') : '🎙️ Mikrofonen er ikke aktiv – skriv svaret'}
           </p>
           {voice.status === 'unsupported' && <p className="mt-1 text-sm text-mute">{voiceUnavailableReason()}</p>}
           {voice.message && voice.status !== 'listening' && voice.status !== 'unsupported' && <p className="mt-1 text-sm text-gold">{voice.message}</p>}
@@ -90,6 +97,9 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
       <div className="grid gap-4 sm:grid-cols-2">
         {parts.includes('artist') && (
           <TextInput id="answer-artist" label="Artist / gruppe" value={draft?.artist ?? ''} onChange={edit('artist')} onEnter={submit} autoFocus={!voice.enabled} placeholder="f.eks. U2" />
+        )}
+        {parts.includes('film') && (
+          <TextInput id="answer-film" className="sm:col-span-2" label="Film" value={draft?.film ?? ''} onChange={edit('film')} onEnter={submit} autoFocus={!voice.enabled} placeholder="f.eks. Titanic" />
         )}
         {parts.includes('title') && (
           <TextInput id="answer-title" label="Låttittel" value={draft?.title ?? ''} onChange={edit('title')} onEnter={submit} autoFocus={!voice.enabled && !parts.includes('artist')} placeholder="f.eks. One" />

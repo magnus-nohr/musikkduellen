@@ -68,7 +68,7 @@ export function Toggle({ checked, onChange, label, hint, id }: { checked: boolea
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: string; hint?: string }>; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: options.length > 2 ? 'repeat(auto-fit, minmax(9rem, 1fr))' : `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
         <button
           key={o.value}

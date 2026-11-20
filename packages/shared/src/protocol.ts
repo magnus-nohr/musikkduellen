@@ -3,7 +3,7 @@
  * All client→server payloads are validated with these zod schemas on the server.
  */
 import { z } from 'zod';
-import type { GameEvent, GameMode, MatchState, Player, PlayerId, RoundState } from './types.js';
+import type { GameEvent, GameMode, MatchState, Player, PlayerId, QuizKind, RoundState } from './types.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
@@ -24,6 +24,8 @@ export const TrackKeySchema = z.object({
   title: str(200),
   artistAliases: z.array(str(200)).max(10).optional(),
   titleAliases: z.array(str(200)).max(10).optional(),
+  film: str(200).optional(),
+  filmAliases: z.array(str(200)).max(10).optional(),
   categories: z.array(str(40)).max(20).optional(),
 });
 
@@ -37,7 +39,8 @@ export const Schemas = {
     players: z.array(PlayerSchema).min(2).max(2),
     mode: z.enum(['single', 'volley']),
     targetPoints: z.number().int().min(1).max(99).default(10),
-    tolerance: z.enum(['strict', 'normal', 'lenient']).default('lenient'),
+    tolerance: z.enum(['strict', 'normal', 'lenient', 'veryLenient']).default('lenient'),
+    quiz: z.enum(['music', 'movies']).default('music'),
     categories: z.array(str(40)).max(20).default([]),
     tracks: z.array(TrackKeySchema).max(MAX_TRACKS),
   }),
@@ -49,6 +52,7 @@ export const Schemas = {
     playerId: z.string().max(4),
     artist: str(200).default(''),
     title: str(200).default(''),
+    film: str(200).optional(),
     transcript: str(500).optional(),
     source: z.enum(['typed', 'speech', 'host']).default('typed'),
     eventId,
@@ -78,6 +82,7 @@ export interface SlotInfo {
 export interface Reveal {
   artist: string;
   title: string;
+  film?: string;
 }
 
 export interface PublicRoundState extends RoundState {
@@ -106,7 +111,10 @@ export interface PublicRoomState {
   players: Player[];
   mode: GameMode;
   targetPoints: number;
-  tolerance: 'strict' | 'normal' | 'lenient';
+  tolerance: 'strict' | 'normal' | 'lenient' | 'veryLenient';
+  quiz: QuizKind;
+  /** Tracks usable in Movies mode (they have a film). */
+  filmCount: number;
 }
 
 export interface ServerToClientEvents {

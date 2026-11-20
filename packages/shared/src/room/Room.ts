@@ -99,7 +99,8 @@ export class Room {
   ];
   private mode: GameMode = 'single';
   private targetPoints = 10;
-  private tolerance: 'strict' | 'normal' | 'lenient' = 'lenient';
+  private tolerance: 'strict' | 'normal' | 'lenient' | 'veryLenient' = 'lenient';
+  private quiz: 'music' | 'movies' = 'music';
   match: MatchState | null = null;
   private slots = new Map<PlayerId, Slot>();
   readonly hostSockets = new Set<string>();
@@ -193,7 +194,8 @@ export class Room {
     players: Player[];
     mode: GameMode;
     targetPoints: number;
-    tolerance?: 'strict' | 'normal' | 'lenient';
+    tolerance?: 'strict' | 'normal' | 'lenient' | 'veryLenient';
+    quiz?: 'music' | 'movies';
     categories: string[];
     tracks: TrackKey[];
   }): ActionResult {
@@ -208,6 +210,7 @@ export class Room {
     this.mode = input.mode;
     this.targetPoints = input.targetPoints;
     this.tolerance = input.tolerance ?? 'lenient';
+    this.quiz = input.quiz ?? 'music';
     this.categories = input.categories;
     this.setTracks(input.tracks);
     this.match = null;
@@ -232,15 +235,19 @@ export class Room {
   }
 
   private poolIds(): string[] {
-    return filterByCategories([...this.tracks.values()], this.categories).map((t) => t.id);
+    // Movies mode only uses tracks that are known to be from a film.
+    const tracks = [...this.tracks.values()].filter((t) => this.quiz !== 'movies' || !!t.film?.trim());
+    return filterByCategories(tracks, this.categories).map((t) => t.id);
   }
 
   // ---------- Match flow ----------
 
   startMatch(): ActionResult {
     if (this.match && this.match.phase !== 'matchOver') return err('MATCH_RUNNING', 'En kamp pågår allerede.');
-    if (this.poolIds().length === 0) return err('NO_TRACKS', 'Ingen låter er tilgjengelige for valgt kategori.');
-    this.match = createMatch(configForMode(this.mode, this.targetPoints, this.tolerance), this.players, this.crypto.id());
+    if (this.poolIds().length === 0) {
+      return err('NO_TRACKS', this.quiz === 'movies' ? 'Ingen låter har en film registrert. Legg inn film på låtene (eller bruk «Kvalitetssikre med Claude»).' : 'Ingen låter er tilgjengelige for valgt kategori.');
+    }
+    this.match = createMatch(configForMode(this.mode, this.targetPoints, this.tolerance, this.quiz), this.players, this.crypto.id());
     this.libraryExhausted = false;
     return this.startNextRound();
   }
@@ -378,7 +385,7 @@ export class Room {
       if (round) {
         const key = this.tracks.get(round.trackId);
         const revealed = round.status === 'review' || round.status === 'complete';
-        publicRound = { ...round, reveal: revealed && key ? { artist: key.artist, title: key.title } : null };
+        publicRound = { ...round, reveal: revealed && key ? { artist: key.artist, title: key.title, ...(key.film ? { film: key.film } : {}) } : null };
       }
       match = { ...rest, round: publicRound };
     }
@@ -397,6 +404,8 @@ export class Room {
       mode: this.mode,
       targetPoints: this.targetPoints,
       tolerance: this.tolerance,
+      quiz: this.quiz,
+      filmCount: [...this.tracks.values()].filter((t) => !!t.film?.trim()).length,
     };
   }
 }

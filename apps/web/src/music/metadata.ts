@@ -1,3 +1,4 @@
+import { stripFileNameJunk } from '@musikkduellen/shared';
 /**
  * Reading metadata from local audio files (ID3/Vorbis/MP4 tags via music-metadata),
  * with a file-name fallback, plus validation helpers for the import flow.
@@ -71,9 +72,9 @@ export function parseFileName(name: string): { artist?: string; title?: string }
     .filter(Boolean);
   if (parts.length >= 2) {
     const [artist, ...rest] = parts;
-    return { artist: tidy(artist), title: tidy(rest.join(' - ')) };
+    return { artist: tidy(artist), title: tidy(stripFileNameJunk(rest.join(' - '))) };
   }
-  return { title: tidy(parts[0] ?? base) };
+  return { title: tidy(stripFileNameJunk(parts[0] ?? base)) };
 }
 
 export async function readTrackMetadata(file: File): Promise<ReadMetadata> {
@@ -159,4 +160,19 @@ export function genreCategory(genre?: string): string | null {
   if (/^\(?\d+\)?$/.test(g)) return null; // unresolved numeric ID3 code
   if (g.length > 40) return null;
   return g.charAt(0).toLocaleUpperCase('nb-NO') + g.slice(1);
+}
+
+/**
+ * Film name from a soundtrack album tag, e.g. "Titanic (Original Motion Picture Soundtrack)" → "Titanic",
+ * "Music From The Motion Picture Top Gun" → "Top Gun". Returns undefined for ordinary albums.
+ */
+export function filmFromAlbum(album?: string): string | undefined {
+  if (!album || !/soundtrack|motion picture|\bo\.?s\.?t\b|original score|music from|songs from|fra filmen|filmmusikk/i.test(album)) return undefined;
+  const s = album
+    .replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ')
+    .replace(/\b(original|motion picture|soundtrack|o\.?s\.?t\.?|score|music from( the)?|songs from( the)?|the movie|fra filmen|filmmusikk)\b/gi, ' ')
+    .replace(/^[\s:–—-]+|[\s:–—-]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s || undefined;
 }

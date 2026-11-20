@@ -26,7 +26,7 @@ import type {
   ScoreEntryKind,
   TrackKey,
 } from '../types.js';
-import { ANSWER_PARTS } from '../types.js';
+import { partsForQuiz } from '../types.js';
 import { checkMatchWinner, checkSetWinner, isSetPoint } from './rules.js';
 
 export type IdFn = () => string;
@@ -86,12 +86,13 @@ export function startRound(state: MatchState, trackId: string, roundId: string =
     number: s.roundsPlayed,
     setNumber: s.setNumber,
     trackId,
+    parts: partsForQuiz(s.config.quiz),
     status: 'open',
     music: 'playing',
     responder: null,
     attempted: [],
-    awards: { artist: null, title: null },
-    claims: { artist: [], title: [] },
+    awards: { artist: null, title: null, film: null },
+    claims: { artist: [], title: [], film: [] },
     attempts: [],
     endReason: null,
   };
@@ -100,7 +101,7 @@ export function startRound(state: MatchState, trackId: string, roundId: string =
   const events: GameEvent[] = [{ type: 'roundStarted', roundNumber: round.number, setNumber: s.setNumber }];
   if (s.roundsPlayed === 1) events.unshift({ type: 'matchStarted' });
   for (const p of s.players) {
-    if (isSetPoint(s.points, s.config.targetPoints, p.id)) {
+    if (isSetPoint(s.points, s.config.targetPoints, p.id, round.parts.length)) {
       events.push({ type: 'setPoint', playerId: p.id, matchPoint: (s.setsWon[p.id] ?? 0) + 1 >= s.config.setsToWin });
     }
   }
@@ -117,9 +118,14 @@ function isResult(v: RoundState | EngineResult): v is EngineResult {
   return (v as EngineResult).ok !== undefined;
 }
 
+/** Parts of a round (older stored states without `parts` are music rounds). */
+export function roundParts(round: RoundState): AnswerPart[] {
+  return round.parts ?? ['artist', 'title'];
+}
+
 /** Parts that can still be won (not yet definitively awarded). */
 export function openParts(round: RoundState): AnswerPart[] {
-  return ANSWER_PARTS.filter((p) => round.awards[p] === null);
+  return roundParts(round).filter((p) => (round.awards[p] ?? null) === null);
 }
 
 /** Players allowed to buzz right now. */
@@ -206,6 +212,7 @@ export function submitAnswer(
     guess: {
       artist: guess.artist.slice(0, 200),
       title: guess.title.slice(0, 200),
+      film: guess.film?.slice(0, 200),
       transcript: guess.transcript?.slice(0, 500),
       source: guess.source,
     },
@@ -224,10 +231,11 @@ export function submitAnswer(
       id: idFn(),
       playerId,
       attemptIndex: attempt.index,
-      guess: interpreted[part] || (part === 'artist' ? attempt.guess.artist : attempt.guess.title) || (attempt.guess.transcript ?? ''),
+      guess: interpreted[part] || attempt.guess[part] || (attempt.guess.transcript ?? ''),
       verdict: v,
       approved: v === 'correct' ? true : null,
     };
+    r.claims[part] ??= [];
     const pendingBefore = r.claims[part].some((c) => c.verdict === 'uncertain' && c.approved === null);
     r.claims[part].push(claim);
     if (v === 'correct' && !pendingBefore) {
@@ -268,7 +276,7 @@ export function passAnswer(state: MatchState, playerId: PlayerId, roundId: strin
 }
 
 function hasPendingClaims(r: RoundState): boolean {
-  return ANSWER_PARTS.some((p) => r.claims[p].some((c) => c.verdict === 'uncertain' && c.approved === null));
+  return roundParts(r).some((p) => (r.claims[p] ?? []).some((c) => c.verdict === 'uncertain' && c.approved === null));
 }
 
 function finishAttempt(s: MatchState, playerId: PlayerId, events: GameEvent[], idFn: IdFn): EngineResult {
@@ -306,9 +314,9 @@ function completeRound(s: MatchState, reason: RoundEndReason, events: GameEvent[
 
 /** Award each still-unawarded part to the first claim that is correct or approved. */
 function settleClaims(s: MatchState, r: RoundState, events: GameEvent[], idFn: IdFn) {
-  for (const part of ANSWER_PARTS) {
-    if (r.awards[part] !== null) continue;
-    const winner = r.claims[part].find((c) => c.approved === true);
+  for (const part of roundParts(r)) {
+    if ((r.awards[part] ?? null) !== null) continue;
+    const winner = (r.claims[part] ?? []).find((c) => c.approved === true);
     if (winner) {
       r.awards[part] = winner.playerId;
       const kind: ScoreEntryKind = winner.verdict === 'uncertain' ? 'review' : 'answer';
@@ -333,8 +341,8 @@ export function resolveReview(
   if (r0.status !== 'review') return fail('NOT_ALLOWED', 'Ingen svar venter på vurdering.');
   const s = clone(state);
   const r = s.round!;
-  for (const part of ANSWER_PARTS) {
-    for (const c of r.claims[part]) {
+  for (const part of roundParts(r)) {
+    for (const c of r.claims[part] ?? []) {
       if (c.verdict === 'uncertain' && c.approved === null) {
         const d = decisions[c.id];
         if (typeof d !== 'boolean') return fail('INVALID', 'Alle usikre svar må godkjennes eller avvises.');
@@ -385,8 +393,9 @@ export function correctAward(
   const r0 = requireRound(state, roundId);
   if (isResult(r0)) return r0;
   if (r0.status !== 'complete') return fail('NOT_ALLOWED', 'Poeng kan rettes når runden er avsluttet.');
+  if (!roundParts(r0).includes(part)) return fail('INVALID', 'Denne delen finnes ikke i denne runden.');
   if (to !== null && !state.players.some((p) => p.id === to)) return fail('UNKNOWN_PLAYER', 'Ukjent spiller.');
-  const from = r0.awards[part];
+  const from = r0.awards[part] ?? null;
   if (from === to) return ok(state, []);
   const s = clone(state);
   const r = s.round!;

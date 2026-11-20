@@ -66,12 +66,14 @@ export interface SetupDraft {
   mode: 'single' | 'volley';
   targetPoints: number;
   /** How forgiving answer judging is. */
-  tolerance: 'strict' | 'normal' | 'lenient';
+  tolerance: 'strict' | 'normal' | 'lenient' | 'veryLenient';
+  /** Music (artist + title) or Movies (the film). */
+  quiz: 'music' | 'movies';
   categories: string[];
 }
 
 const DRAFT_KEY = 'md.setup';
-export const DEFAULT_DRAFT: SetupDraft = { names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, tolerance: 'lenient', categories: [] };
+export const DEFAULT_DRAFT: SetupDraft = { names: ['Magnus', 'Robert'], wake: ['', ''], mode: 'single', targetPoints: 10, tolerance: 'lenient', quiz: 'music', categories: [] };
 
 interface DraftStore extends SetupDraft {
   update(p: Partial<SetupDraft>): void;

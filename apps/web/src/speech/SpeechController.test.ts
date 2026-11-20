@@ -183,3 +183,53 @@ describe('SpeechController idempotent re-arm', () => {
     vi.useRealTimers();
   });
 });
+
+describe('SpeechController – pause between artist and title (keepListening)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function setupKeep() {
+    const provider = new MockSpeechProvider();
+    const events = { onName: vi.fn(), onAnswerDraft: vi.fn(), onAnswerFinal: vi.fn() };
+    const ctl = new SpeechController(provider, events, { settleMs: 1800, incompleteSettleMs: 3500, keepListening: true });
+    ctl.setPlayers(players);
+    return { provider, events, ctl };
+  }
+
+  it('waits longer when only the artist was heard, and keeps the title said after a pause', () => {
+    const { provider, events, ctl } = setupKeep();
+    ctl.armAnswer('r1', 'r', 2);
+    provider.emit('Artisten er U2', true);
+    vi.advanceTimersByTime(1900); // normal settle would have ended the answer here
+    expect(events.onAnswerFinal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(800); // ~1 s pause, then the title
+    provider.emit('og låten heter One', true);
+    vi.advanceTimersByTime(1900);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
+    expect(events.onAnswerFinal.mock.calls[0]![0].parsed).toMatchObject({ artist: 'U2', title: 'One' });
+  });
+
+  it('keeps listening after an answer settles: later words are appended', () => {
+    const { provider, events, ctl } = setupKeep();
+    ctl.armAnswer('r1', 'r', 2);
+    provider.emit('U2', true);
+    vi.advanceTimersByTime(4000);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
+    expect(ctl.mode).toBe('answer');
+    provider.emit('One', true);
+    vi.advanceTimersByTime(4000);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(2);
+    expect(events.onAnswerFinal.mock.calls[1]![0].transcript).toBe('U2 One');
+  });
+
+  it('a one-part answer (film, or one part left) settles at the normal pace', () => {
+    const { provider, events, ctl } = setupKeep();
+    ctl.armAnswer('r1', 'r', 1);
+    provider.emit('Titanic', true);
+    vi.advanceTimersByTime(1900);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
+  });
+});

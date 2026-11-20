@@ -7,6 +7,9 @@ export type PlayerId = string;
 
 export type GameMode = 'single' | 'volley';
 
+/** What is being guessed: artist + title (music) or the film a soundtrack song is from (movies). */
+export type QuizKind = 'music' | 'movies';
+
 export interface MatchConfig {
   mode: GameMode;
   /** Minimum points needed to win a set (default 10). */
@@ -14,7 +17,9 @@ export interface MatchConfig {
   /** Sets needed to win the match (single = 1, volley = 3). */
   setsToWin: number;
   /** How forgiving answer judging is (default 'lenient'). */
-  tolerance?: 'strict' | 'normal' | 'lenient';
+  tolerance?: 'strict' | 'normal' | 'lenient' | 'veryLenient';
+  /** Music quiz (artist + title) or Movies (only the film). Default 'music'. */
+  quiz?: QuizKind;
 }
 
 export interface Player {
@@ -24,8 +29,13 @@ export interface Player {
   wakePhrases: string[];
 }
 
-export type AnswerPart = 'artist' | 'title';
-export const ANSWER_PARTS: readonly AnswerPart[] = ['artist', 'title'] as const;
+export type AnswerPart = 'artist' | 'title' | 'film';
+/** All parts that exist. A round only uses the parts of its quiz kind (see partsForQuiz). */
+export const ANSWER_PARTS: readonly AnswerPart[] = ['artist', 'title', 'film'] as const;
+
+export function partsForQuiz(quiz: QuizKind | undefined): AnswerPart[] {
+  return quiz === 'movies' ? ['film'] : ['artist', 'title'];
+}
 
 /** Result of judging one part of one guess. */
 export type Verdict = 'correct' | 'incorrect' | 'uncertain' | 'empty';
@@ -39,6 +49,9 @@ export interface TrackKey {
   title: string;
   artistAliases?: string[];
   titleAliases?: string[];
+  /** Film the song is from (soundtrack) – the answer in Movies mode. */
+  film?: string;
+  filmAliases?: string[];
   /** User-defined or reliably derived categories (e.g. "1980-tallet", "Rock"). */
   categories?: string[];
 }
@@ -46,6 +59,7 @@ export interface TrackKey {
 export interface Guess {
   artist: string;
   title: string;
+  film?: string;
   /** Raw speech transcript, if the answer came from speech recognition. */
   transcript?: string;
   source: AnswerSource;
@@ -93,6 +107,8 @@ export interface RoundState {
   number: number;
   setNumber: number;
   trackId: string;
+  /** Which parts can be won in this round (artist+title, or film). */
+  parts: AnswerPart[];
   status: RoundStatus;
   music: MusicStatus;
   musicError?: string;

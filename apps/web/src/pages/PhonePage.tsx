@@ -15,6 +15,7 @@ export function PhonePage({ code }: { code: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [artist, setArtist] = useState('');
   const [title, setTitle] = useState('');
+  const [film, setFilm] = useState('');
 
   useEffect(() => {
     void joinAsPlayer(code).then((r) => {
@@ -33,6 +34,7 @@ export function PhonePage({ code }: { code: string }) {
   useEffect(() => {
     setArtist('');
     setTitle('');
+    setFilm('');
   }, [responderKey]);
 
   if (err) {
@@ -115,12 +117,13 @@ export function PhonePage({ code }: { code: string }) {
         <div className="w-full max-w-md space-y-3 text-left">
           {parts.includes('artist') && <TextInput id="ph-artist" label="Artist" value={artist} onChange={setArtist} />}
           {parts.includes('title') && <TextInput id="ph-title" label="Låttittel" value={title} onChange={setTitle} />}
+          {parts.includes('film') && <TextInput id="ph-film" label="Film" value={film} onChange={setFilm} />}
           <div className="flex gap-3">
             <Button
               size="lg"
               className="flex-1"
               variant={me === 'p2' ? 'p2' : 'p1'}
-              onClick={() => void act('game:answer', { roundId: round.id, playerId: me, artist, title, source: 'typed' })}
+              onClick={() => void act('game:answer', { roundId: round.id, playerId: me, artist, title, film: film || undefined, source: 'typed' })}
               data-testid="phone-submit"
             >
               Send svar

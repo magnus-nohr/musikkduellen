@@ -23,7 +23,7 @@ await page.addInitScript(() => {
       onFinal: (h: any) => (final.add(h), () => final.delete(h)),
       onState: (h: any) => (state.add(h), () => state.delete(h)),
     });
-    (window as any).claude = { use: async (n: string) => (n === 'dictation' ? ns : null) };
+    (window as any).claude = { use: async (n: string) => (n === 'dictation' ? ns : n === 'sample' ? ((window as any).__sampleMock ?? null) : null) };
     (window as any).__dictation = {
       partial: (text: string) => partial.forEach((h) => h({ text })),
       final: (text: string) => { partial.forEach((h) => h({ text: '' })); final.forEach((h) => h({ text })); },
@@ -196,5 +196,107 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.evaluate(([t, n]) => (window as any).__dictation.final(`${n} av ${t.artist}`), [b, nearly] as const);
     await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('points-p1')).toHaveText('2');
+  });
+
+  test('pause mellom artist og tittel: begge deler kommer med', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', autoSubmitSpeech: true, voiceDefaultApplied: true }));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('mic-status')).toContainText('Lytter etter navn');
+    const a = await page.evaluate(() => {
+      const s = (window as any).__musikkduellen.getState();
+      return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
+    });
+    await page.evaluate(() => (window as any).__dictation.partial('Robert'));
+    await expect(page.getByTestId('answer-panel')).toBeVisible();
+    await page.evaluate((t) => (window as any).__dictation.final(`artisten er ${t.artist}`), a);
+    await page.waitForTimeout(2200); // a real pause before the title
+    await expect(page.getByTestId('answer-panel')).toBeVisible(); // still listening, not submitted
+    await page.evaluate((t) => (window as any).__dictation.final(`og låten heter ${t.title}`), a);
+    await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 12_000 });
+    await expect(page.getByTestId('points-p2')).toHaveText('2');
+  });
+
+  test('Movies-modus: svaret er filmen, med stemme', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', autoSubmitSpeech: true, voiceDefaultApplied: true }));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByRole('radio', { name: /Movies/ }).click();
+    await expect(page.getByTestId('target-points')).toHaveValue('5');
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('mic-status')).toContainText('Lytter etter navn');
+    const a = await page.evaluate(() => {
+      const s = (window as any).__musikkduellen.getState();
+      return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
+    });
+    expect(a.film).toBeTruthy();
+    // Typed: the song title is not the answer
+    await page.getByTestId('buzz-p1').click();
+    await expect(page.locator('#answer-film')).toBeVisible();
+    await expect(page.locator('#answer-artist')).toHaveCount(0);
+    await page.fill('#answer-film', a.title);
+    await page.getByTestId('submit-answer').click();
+    await expect(page.getByTestId('steal-panel')).toContainText('ROBERT KAN STJELE 1 POENG');
+    // Robert steals by voice
+    await page.evaluate(() => (window as any).__dictation.partial('Robert'));
+    await expect(page.getByTestId('answer-panel')).toContainText('ROBERT SVARER');
+    await page.evaluate((t) => (window as any).__dictation.final(`det er fra filmen ${t.film}`), a);
+    await expect(page.getByTestId('reveal-film')).toContainText(a.film, { timeout: 10_000 });
+    await expect(page.getByTestId('points-p2')).toHaveText('1');
+    await expect(page.getByTestId('points-p1')).toHaveText('0');
+  });
+
+  test('kvalitetssikring med Claude: forslag vises, og bare godkjente endringer lagres', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.addInitScript(() => {
+      (window as any).__sampleMock = {
+        json: async (prompt: string) => {
+          const rows = JSON.parse(prompt.slice(prompt.indexOf('[')));
+          return rows.map((r: any) =>
+            r.file.includes('africa')
+              ? { id: r.id, artist: 'Toto', title: 'Africa', film: null, confidence: 'high' }
+              : r.file.includes('heart')
+                ? { id: r.id, artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic', confidence: 'high' }
+                : { id: r.id, artist: 'Ukjent', title: 'Gjetning', film: null, confidence: 'low' },
+          );
+        },
+      };
+    });
+    await page.goto('http://standalone.test/');
+    const wav = Buffer.alloc(44 + 1600);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + 1600, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(1600, 40);
+    await page.getByTestId('file-input').setInputFiles([
+      { name: '07 - toto - africa (official video) 320kbps.mp3'.replace('.mp3', '.wav'), mimeType: 'audio/wav', buffer: wav },
+      { name: 'celine dion - my heart will go on - titanic OST.wav', mimeType: 'audio/wav', buffer: wav },
+      { name: 'mystery track.wav', mimeType: 'audio/wav', buffer: wav },
+    ]);
+    await page.getByTestId('ai-cleanup-run').click();
+    await expect(page.getByTestId('ai-cleanup')).toContainText('3 forslag');
+    await expect(page.getByTestId('ai-cleanup-apply')).toContainText('Bruk 2 endringer'); // the low-confidence guess is not ticked
+    await page.getByTestId('ai-cleanup-apply').click();
+    const lib = await page.evaluate(() => JSON.parse(localStorage.getItem('md.library')!));
+    const byFile = (f: string) => lib.find((t: any) => t.fileName.includes(f));
+    expect(byFile('africa')).toMatchObject({ artist: 'Toto', title: 'Africa' });
+    expect(byFile('heart')).toMatchObject({ artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic' });
+    expect(byFile('mystery').artist).not.toBe('Ukjent');
   });
 });

@@ -1,5 +1,5 @@
 import type { AnswerPart, TrackKey, Verdict } from '../types.js';
-import { basicNormalize, compact, normalizeArtist, normalizeTitle, tokens } from './normalize.js';
+import { basicNormalize, compact, normalizeArtist, normalizeFilm, normalizeTitle, tokens } from './normalize.js';
 import { editDistance, similarity } from './similarity.js';
 
 /**
@@ -7,8 +7,9 @@ import { editDistance, similarity } from './similarity.js';
  * - strict:  only exact answers, aliases and single typos on long names
  * - normal:  ~82 % similarity accepted; surname-only etc. needs a human decision
  * - lenient: ~70 % similarity accepted (the project owner's choice for spoken answers)
+ * - veryLenient: ~50 % similarity accepted (for messy file-name titles)
  */
-export type Tolerance = 'strict' | 'normal' | 'lenient';
+export type Tolerance = 'strict' | 'normal' | 'lenient' | 'veryLenient';
 export const DEFAULT_TOLERANCE: Tolerance = 'lenient';
 
 interface Levels {
@@ -28,6 +29,7 @@ export const TOLERANCE_LEVELS: Record<Tolerance, Levels> = {
   strict: { accept: 0.9, uncertain: 0.75, partialAccept: 1.01, partialUncertain: 0.4, phonetic: false },
   normal: { accept: 0.82, uncertain: 0.65, partialAccept: 0.6, partialUncertain: 0.3, phonetic: true },
   lenient: { accept: 0.7, uncertain: 0.55, partialAccept: 0.45, partialUncertain: 0.25, phonetic: true },
+  veryLenient: { accept: 0.5, uncertain: 0.4, partialAccept: 0.3, partialUncertain: 0.2, phonetic: true },
 };
 
 export interface JudgeOptions {
@@ -77,10 +79,14 @@ export function phonetic(s: string): string {
   return p;
 }
 
+export function normalizerFor(part: AnswerPart): (s: string) => string {
+  return part === 'artist' ? normalizeArtist : part === 'film' ? normalizeFilm : normalizeTitle;
+}
+
 function acceptedForms(key: TrackKey, part: AnswerPart): string[] {
-  const norm = part === 'artist' ? normalizeArtist : normalizeTitle;
-  const primary = part === 'artist' ? key.artist : key.title;
-  const aliases = (part === 'artist' ? key.artistAliases : key.titleAliases) ?? [];
+  const norm = normalizerFor(part);
+  const primary = part === 'artist' ? key.artist : part === 'film' ? (key.film ?? '') : key.title;
+  const aliases = (part === 'artist' ? key.artistAliases : part === 'film' ? key.filmAliases : key.titleAliases) ?? [];
   const forms = [primary, ...aliases].map(norm).filter(Boolean);
   return [...new Set(forms)];
 }
@@ -144,7 +150,7 @@ function compareForm(guess: string, form: string, isPrimary: boolean, lv: Levels
  */
 export function judgePart(guessRaw: string, key: TrackKey, part: AnswerPart, opts: JudgeOptions = {}): MatchDetail {
   const lv = TOLERANCE_LEVELS[opts.tolerance ?? DEFAULT_TOLERANCE];
-  const norm = part === 'artist' ? normalizeArtist : normalizeTitle;
+  const norm = normalizerFor(part);
   const guess = norm(guessRaw ?? '');
   if (!guess) return { verdict: 'empty', score: 0, rule: 'empty' };
   const forms = acceptedForms(key, part);
@@ -161,7 +167,7 @@ function windows(text: string, maxLen: number): string[] {
   // judging normalises each window anyway.
   const words = text
     .split(/\s+/)
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .map((w) => (w === '&' || w === '+' ? w : w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')))
     .filter((w) => basicNormalize(w));
   const out: string[] = [];
   for (let n = 1; n <= Math.min(maxLen, words.length); n++) {
@@ -175,7 +181,7 @@ function windows(text: string, maxLen: number): string[] {
  */
 export function transcriptContains(transcript: string, key: TrackKey, part: AnswerPart): boolean {
   if (!transcript) return false;
-  const norm = part === 'artist' ? normalizeArtist : normalizeTitle;
+  const norm = normalizerFor(part);
   const t = ` ${norm(transcript)} `;
   return acceptedForms(key, part).some((f) => f.length >= 2 && t.includes(` ${f} `));
 }
@@ -192,17 +198,17 @@ export interface GuessJudgement {
  * somewhere in the spoken sentence – the best match for each part wins.
  */
 export function judgeGuessDetailed(
-  guess: { artist: string; title: string; transcript?: string },
+  guess: { artist: string; title: string; film?: string; transcript?: string },
   key: TrackKey,
   parts: AnswerPart[],
   opts: JudgeOptions = {},
 ): GuessJudgement {
   const verdicts: Partial<Record<AnswerPart, Verdict>> = {};
   const interpreted: Partial<Record<AnswerPart, string>> = {};
-  const fields = [guess.artist ?? '', guess.title ?? ''].map((s) => s.trim()).filter(Boolean);
+  const fields = [guess.artist ?? '', guess.title ?? '', guess.film ?? ''].map((s) => s.trim()).filter(Boolean);
   for (const part of parts) {
     // The field meant for this part is tried first, then the other field (swapped order).
-    const own = (part === 'artist' ? guess.artist : guess.title)?.trim() ?? '';
+    const own = (guess[part] ?? '').trim();
     const candidates = [own, ...fields.filter((f) => f !== own)].filter(Boolean);
     if (guess.transcript) {
       const maxWords = Math.max(...acceptedForms(key, part).map((f) => f.split(' ').length), 1) + 1;
@@ -226,7 +232,7 @@ export function judgeGuessDetailed(
 }
 
 export function judgeGuess(
-  guess: { artist: string; title: string; transcript?: string },
+  guess: { artist: string; title: string; film?: string; transcript?: string },
   key: TrackKey,
   parts: AnswerPart[],
   opts: JudgeOptions = {},

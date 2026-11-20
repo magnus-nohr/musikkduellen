@@ -133,7 +133,7 @@ describe('scoring', () => {
   it('wrong artist, correct title → 1 point for title', () => {
     const r = answer(newRound(single()), 'p1', 'Coldplay', 'One');
     expect(r.state.points.p1).toBe(1);
-    expect(r.state.round?.awards).toEqual({ artist: null, title: 'p1' });
+    expect(r.state.round?.awards).toEqual({ artist: null, title: 'p1', film: null });
   });
 
   it('both wrong → 0 points, opponent may try for both', () => {
@@ -422,5 +422,47 @@ describe('track picker', () => {
     expect(filterByCategories(tracks, []).length).toBe(3);
     expect(filterByCategories(tracks, ['rock']).map((t) => t.id)).toEqual(['1']);
     expect(filterByCategories(tracks, ['Pop', '1980-tallet']).map((t) => t.id)).toEqual(['1', '2']);
+  });
+});
+
+describe('Movies mode (only the film)', () => {
+  const TITANIC: TrackKey = { id: 't-titanic', artist: 'Celine Dion', title: 'My Heart Will Go On', film: 'Titanic' };
+  const movies = () => createMatch(configForMode('single', 3, 'lenient', 'movies'), players, 'mm');
+
+  it('a round has only the film part; correct film gives 1 point and ends the round', () => {
+    let s = must(startRound(movies(), TITANIC.id, 'r1')).state;
+    expect(s.round?.parts).toEqual(['film']);
+    s = must(buzz(s, 'p1', 'r1')).state;
+    const r = must(submitAnswer(s, 'p1', 'r1', { artist: '', title: '', film: 'Titanic', source: 'speech' }, TITANIC));
+    expect(r.state.points).toEqual({ p1: 1, p2: 0 });
+    expect(r.state.round?.status).toBe('complete');
+  });
+
+  it('the song title or artist is not the answer; the opponent can steal the film', () => {
+    let s = must(startRound(movies(), TITANIC.id, 'r1')).state;
+    s = must(buzz(s, 'p1', 'r1')).state;
+    s = must(submitAnswer(s, 'p1', 'r1', { artist: 'Celine Dion', title: 'My Heart Will Go On', source: 'typed' }, TITANIC)).state;
+    expect(s.points.p1).toBe(0);
+    expect(s.round?.status).toBe('open');
+    s = must(buzz(s, 'p2', 'r1')).state;
+    // spoken sentence: the film is found anywhere in it
+    s = must(submitAnswer(s, 'p2', 'r1', { artist: '', title: '', transcript: 'det er fra filmen Titanic', source: 'speech' }, TITANIC)).state;
+    expect(s.points.p2).toBe(1);
+  });
+
+  it('set point is announced one point from the target (max 1 point per round)', () => {
+    let s = movies();
+    s.points = { p1: 2, p2: 0 };
+    const r = must(startRound(s, TITANIC.id, 'r1'));
+    expect(r.events).toContainEqual({ type: 'setPoint', playerId: 'p1', matchPoint: true });
+    s = { ...movies(), points: { p1: 1, p2: 0 } };
+    expect(must(startRound(s, TITANIC.id, 'r2')).events.some((e) => e.type === 'setPoint')).toBe(false);
+  });
+
+  it('film names ignore soundtrack labels', () => {
+    let s = must(startRound(movies(), 'x', 'r1')).state;
+    const key: TrackKey = { id: 'x', artist: 'a', title: 't', film: 'Top Gun (Original Motion Picture Soundtrack)' };
+    s = must(buzz(s, 'p2', 'r1')).state;
+    expect(must(submitAnswer(s, 'p2', 'r1', { artist: '', title: '', film: 'Top Gun', source: 'typed' }, key)).state.points.p2).toBe(1);
   });
 });
