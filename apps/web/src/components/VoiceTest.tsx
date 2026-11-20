@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { detectName, parseUtterance, type Player } from '@musikkduellen/shared';
+import { getSpeechProvider } from '../audio/runtime';
+import type { SpeechStatus } from '../speech/types';
+import { Button, Pill } from './ui';
+
+/** 'checking' while the platform answers, then whether voice control can be offered in this view. */
+export function useVoiceAvailable(): 'checking' | 'yes' | 'no' {
+  const [v, setV] = useState<'checking' | 'yes' | 'no'>('checking');
+  useEffect(() => {
+    const p = getSpeechProvider();
+    let alive = true;
+    void (p.ready ? p.ready() : Promise.resolve(p.isSupported())).then((ok) => alive && setV(ok ? 'yes' : 'no'));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return v;
+}
+
+/**
+ * Voice test for the single-screen page (platform dictation): one click starts listening,
+ * and the page shows what it heard and how it interprets it.
+ */
+export function VoiceTest({ players }: { players: Player[] }) {
+  const [status, setStatus] = useState<SpeechStatus>(getSpeechProvider().status);
+  const [message, setMessage] = useState<string | undefined>();
+  const [heard, setHeard] = useState('');
+
+  useEffect(() => {
+    const p = getSpeechProvider();
+    const offS = p.onStatus((s, m) => {
+      setStatus(s);
+      setMessage(m);
+    });
+    const offR = p.onResult((r) => setHeard(r.transcript));
+    return () => {
+      offS();
+      offR();
+    };
+  }, []);
+
+  const listening = status === 'listening' || status === 'starting';
+  const name = heard ? detectName(heard, players) : null;
+  const parsed = heard ? parseUtterance(heard) : null;
+
+  return (
+    <div className="mt-4 space-y-3 rounded-2xl bg-bg/60 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant={listening ? 'danger' : 'primary'}
+          data-testid="voice-test"
+          onClick={() => {
+            const p = getSpeechProvider();
+            if (listening) p.stop();
+            else void p.start().catch(() => undefined); // must run synchronously inside the click
+          }}
+        >
+          {listening ? 'Stopp lyttingen' : '🎙️ Test stemmen'}
+        </Button>
+        {listening && <Pill tone="good">Lytter …</Pill>}
+      </div>
+      <p className="text-sm text-mute">
+        Si for eksempel «{players[1]?.name ?? 'Robert'}!» og deretter «Artisten er U2, og låten heter One».
+      </p>
+      {heard && (
+        <div aria-live="polite" className="space-y-1">
+          <p>
+            Hørte: <q className="text-gold">{heard}</q>
+          </p>
+          <p className="text-sm">
+            Navn: {name ? <strong>{players.find((p) => p.id === name.playerId)?.name}</strong> : <span className="text-mute">ikke gjenkjent</span>}
+            {parsed && parsed.confidence !== 'none' && (
+              <>
+                {' '}· Artist: <strong>{parsed.artist || '–'}</strong> · Tittel: <strong>{parsed.title || '–'}</strong>
+              </>
+            )}
+          </p>
+        </div>
+      )}
+      {message && !listening && <p role="status" className="text-sm text-gold">{message}</p>}
+    </div>
+  );
+}

@@ -27,6 +27,7 @@ Forklaring: ✅ implementert og automatisk testet · 🟢 implementert, manuelt 
 - ✅ Normalisering, usikker vs. uklar tolkning, manuell korrigering
 - 🟡 Ekte mikrofon og Web Speech API – **ikke testet med ekte stemme** i dette miljøet (ingen lydenhet). Må prøves i Chrome/Edge.
 - ✅ Buzzer fungerer alltid som reserve
+- ✅ Enkeltskjerm-siden: talestyring via claude.ai-diktering (testet med simulert plattform; 🟡 ikke med ekte stemme)
 
 ## Fase 5 – Sanntid, mobilbuzzer og quizmaster ✅/🟡
 - ✅ Quizrom, romkoder, QR-kode, mobilbuzzer, synkronisering, gjenoppkobling

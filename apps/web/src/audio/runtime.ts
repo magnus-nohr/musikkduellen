@@ -9,6 +9,9 @@ import type { SpeechProvider } from '../speech/types';
 import { WebSpeechProvider } from '../speech/WebSpeechProvider';
 import { installMockSpeech } from '../speech/MockSpeechProvider';
 import { query } from '../lib/router';
+import { basicNormalize } from '@musikkduellen/shared';
+import { DictationProvider } from '../speech/DictationProvider';
+import { STANDALONE } from '../net/client';
 
 export const musicPlayer = new MusicPlayer();
 
@@ -25,11 +28,41 @@ export const quizmaster = new Quizmaster({
   },
 });
 
+const recentLines: Array<{ tokens: Set<string>; at: number }> = [];
+
+function tokensOf(text: string): string[] {
+  return basicNormalize(text).split(' ').filter((t) => t.length > 1);
+}
+
+/** Speak as the quizmaster, remembering the words so the microphone can ignore our own voice. */
+export function quizmasterSay(text: string, opts?: { interrupt?: boolean }) {
+  recentLines.push({ tokens: new Set(tokensOf(text)), at: Date.now() });
+  while (recentLines.length > 8) recentLines.shift();
+  quizmaster.say(text, opts);
+}
+
+/**
+ * True when a transcript is most likely the quizmaster's own voice picked up from the speakers:
+ * three or more words, at least 60 % of them from a line spoken in the last 15 seconds.
+ */
+export function isQuizmasterEcho(transcript: string): boolean {
+  const words = tokensOf(transcript);
+  // Short shouts («Magnus!») are never treated as echo – the time gate covers those – otherwise a
+  // player shouting their name right after «Magnus kan stjele …» would be ignored.
+  if (words.length < 3) return false;
+  const now = Date.now();
+  return recentLines.some((l) => {
+    if (now - l.at > 15_000) return false;
+    const hits = words.filter((w) => l.tokens.has(w)).length;
+    return hits / words.length >= 0.6;
+  });
+}
+
 /**
  * True while the quizmaster speaks (and shortly after). Name-spotting is suppressed then,
  * otherwise «Magnus får prøve seg!» from the speakers would register as Magnus buzzing.
  */
-export function quizmasterRecentlySpoke(graceMs = 900): boolean {
+export function quizmasterRecentlySpoke(graceMs = 1500): boolean {
   return speakingNow || Date.now() - speakingEndedAt < graceMs || (speakingSince > 0 && quizmaster.speaking);
 }
 
@@ -37,9 +70,20 @@ let provider: SpeechProvider | null = null;
 export function getSpeechProvider(): SpeechProvider {
   if (!provider) {
     const useMock = query('mockSpeech') === '1' || (typeof window !== 'undefined' && (window as unknown as { __useMockSpeech?: boolean }).__useMockSpeech);
-    provider = useMock ? installMockSpeech() : new WebSpeechProvider();
+    // Published single-screen page: the platform's dictation (the frame refuses the raw microphone).
+    provider = useMock ? installMockSpeech() : STANDALONE ? new DictationProvider() : new WebSpeechProvider();
   }
   return provider;
+}
+
+/**
+ * Start listening from a click or key press. Platform dictation must be started synchronously
+ * inside the gesture, so call this FIRST in the handler, before anything is awaited.
+ */
+export function startListeningFromGesture(): Promise<void> {
+  const p = getSpeechProvider();
+  if (!p.isSupported()) return Promise.resolve();
+  return p.start().catch(() => undefined);
 }
 
 /** Call from a user gesture (e.g. "Start spillet") so audio is allowed to play. */

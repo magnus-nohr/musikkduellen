@@ -17,6 +17,10 @@ export interface SpeechProvider {
   onStatus(cb: (s: SpeechStatus, message?: string) => void): () => void;
   readonly status: SpeechStatus;
   setLang(lang: string): void;
+  /** True when start() must be called synchronously from a click/key press (platform dictation). */
+  readonly requiresGesture?: boolean;
+  /** Resolves once the provider knows whether it is supported (some detect asynchronously). */
+  ready?(): Promise<boolean>;
 }
 
 /** Norwegian, user-facing label for each status. */

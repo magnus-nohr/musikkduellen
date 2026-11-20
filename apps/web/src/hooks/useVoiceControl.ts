@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
 import { eligibleBuzzers } from '@musikkduellen/shared';
-import { act, STANDALONE } from '../net/client';
-import { getSpeechProvider, quizmasterRecentlySpoke } from '../audio/runtime';
+import { act } from '../net/client';
+import { getSpeechProvider, isQuizmasterEcho, quizmasterRecentlySpoke } from '../audio/runtime';
+import { gateProvider } from '../speech/DictationProvider';
 import { SpeechController } from '../speech/SpeechController';
 import type { SpeechStatus } from '../speech/types';
 import { useSettings } from '../store/settings';
@@ -14,6 +15,10 @@ export interface VoiceStatus {
   message?: string;
   mode: 'off' | 'buzz' | 'answer';
   heard: string;
+  /** Listening is off and must be (re)started by a click ("Slå på mikrofonen"). */
+  needsGesture: boolean;
+  /** Start listening – call directly from a click handler. */
+  startListening: () => void;
 }
 
 /**
@@ -24,12 +29,13 @@ export interface VoiceStatus {
  *    player can see and correct before it is submitted.
  */
 export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
-  const enabled = useSettings((s) => s.answerMethod === 'voice') && !STANDALONE;
+  const enabled = useSettings((s) => s.answerMethod === 'voice');
   const lang = useSettings((s) => s.speechLang);
   const [status, setStatus] = useState<SpeechStatus>('idle');
   const [message, setMessage] = useState<string | undefined>();
   const [heard, setHeard] = useState('');
   const [mode, setMode] = useState<'off' | 'buzz' | 'answer'>('off');
+  const [readyTick, setReadyTick] = useState(0);
   const ctrl = useRef<SpeechController | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -37,51 +43,69 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
   // Create / tear down controller
   useEffect(() => {
     if (!enabled) return;
-    const provider = getSpeechProvider();
-    if (!provider.isSupported()) {
-      setStatus('unsupported');
-      return;
-    }
-    provider.setLang(lang);
-    const offStatus = provider.onStatus((s, m) => {
-      setStatus(s);
-      setMessage(m);
-    });
-    const c = new SpeechController(provider, {
-      onName(playerId) {
-        if (quizmasterRecentlySpoke()) return; // our own speaker said the name
-        const r = stateRef.current?.match?.round;
-        if (!r || r.status !== 'open') return;
-        void act('game:buzz', { roundId: r.id, playerId });
-      },
-      onAnswerDraft({ transcript, parsed }) {
-        const d = useDraft.getState().draft;
-        if (!d || d.edited) return;
-        useDraft.getState().patch({ transcript, artist: parsed.artist || d.artist, title: parsed.title || d.title, parseConfidence: parsed.confidence });
-      },
-      onAnswerFinal({ transcript, parsed, confidence }) {
-        const d = useDraft.getState().draft;
-        if (!d || d.edited) return;
-        const unparsed = parsed.confidence === 'none';
-        useDraft.getState().patch({
-          transcript,
-          artist: unparsed ? d.artist : parsed.artist || d.artist,
-          title: unparsed ? d.title : parsed.title || d.title,
-          finalAt: Date.now(),
-          confidence,
-          parseConfidence: parsed.confidence,
-        });
-      },
-      onHeard(t) {
-        setHeard(t);
-      },
-    });
-    ctrl.current = c;
-    void provider.start().catch(() => undefined);
+    const raw = getSpeechProvider();
+    // Drop everything heard while the quizmaster speaks, so its own voice never becomes a buzz or an answer.
+    const provider = gateProvider(raw, (r) => quizmasterRecentlySpoke() || isQuizmasterEcho(r.transcript));
+    let cancelled = false;
+    let cleanup: (() => void) | null = null;
+    void (async () => {
+      const supported = raw.ready ? await raw.ready() : raw.isSupported();
+      if (cancelled) return;
+      if (!supported) {
+        setStatus('unsupported');
+        return;
+      }
+      raw.setLang(lang);
+      setStatus(raw.status);
+      const offStatus = provider.onStatus((s, m) => {
+        setStatus(s);
+        setMessage(m);
+      });
+      const c = new SpeechController(
+        provider,
+        {
+          onName(playerId) {
+            const r = stateRef.current?.match?.round;
+            if (!r || r.status !== 'open') return;
+            void act('game:buzz', { roundId: r.id, playerId });
+          },
+          onAnswerDraft({ transcript, parsed }) {
+            const d = useDraft.getState().draft;
+            if (!d || d.edited) return;
+            useDraft.getState().patch({ transcript, artist: parsed.artist || d.artist, title: parsed.title || d.title, parseConfidence: parsed.confidence });
+          },
+          onAnswerFinal({ transcript, parsed, confidence }) {
+            const d = useDraft.getState().draft;
+            if (!d || d.edited) return;
+            const unparsed = parsed.confidence === 'none';
+            useDraft.getState().patch({
+              transcript,
+              artist: unparsed ? d.artist : parsed.artist || d.artist,
+              title: unparsed ? d.title : parsed.title || d.title,
+              finalAt: Date.now(),
+              confidence,
+              parseConfidence: parsed.confidence,
+            });
+          },
+          onHeard(t) {
+            setHeard(t);
+          },
+        },
+        // Platform dictation delivers settled phrases a bit later than the Web Speech API: wait longer.
+        { autoStart: !raw.requiresGesture, settleMs: raw.requiresGesture ? 2000 : 1200 },
+      );
+      ctrl.current = c;
+      setReadyTick((n) => n + 1);
+      if (!raw.requiresGesture) void raw.start().catch(() => undefined);
+      cleanup = () => {
+        offStatus();
+        c.dispose();
+        raw.stop();
+      };
+    })();
     return () => {
-      offStatus();
-      c.dispose();
-      provider.stop();
+      cancelled = true;
+      cleanup?.();
       ctrl.current = null;
       setMode('off');
     };
@@ -94,7 +118,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
 
   useEffect(() => {
     if (ctrl.current && players) ctrl.current.setPlayers(players);
-  }, [players]);
+  }, [players, readyTick]);
 
   // Arm according to the authoritative round state
   useEffect(() => {
@@ -115,7 +139,12 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
       setMode('off');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [armKey]);
+  }, [armKey, readyTick]);
 
-  return { enabled, status, message, mode, heard };
+  const raw = enabled ? getSpeechProvider() : null;
+  const needsGesture = !!raw?.requiresGesture && status !== 'unsupported' && status !== 'listening' && status !== 'starting' && status !== 'denied';
+  const startListening = () => {
+    if (raw) void raw.start().catch(() => undefined); // synchronous call inside the click
+  };
+  return { enabled, status, message, mode, heard, needsGesture, startListening };
 }

@@ -3,7 +3,8 @@ import { confusableNames, type Player, type PublicRoomState } from '@musikkduell
 import { act, call, useRoom, STANDALONE } from '../net/client';
 import { allCategories, playableTracks, toTrackKeys, useLibrary } from '../store/library';
 import { useSettings, useSetup } from '../store/settings';
-import { quizmaster, unlockAudio } from '../audio/runtime';
+import { quizmaster, quizmasterSay, startListeningFromGesture, unlockAudio } from '../audio/runtime';
+import { useVoiceAvailable, VoiceTest } from '../components/VoiceTest';
 import { checkSpeechSupport } from '../speech/micTest';
 import { LibraryManager } from '../components/LibraryManager';
 import { MicTest } from '../components/MicTest';
@@ -35,10 +36,15 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
   const pool = selectedCats.length ? playable.filter((t) => t.categories.some((c) => selectedCats.includes(c))) : playable;
   const missingLocal = tracks.filter((t) => t.source === 'local' && !t.available).length;
 
+  const voiceAvailable = useVoiceAvailable();
+  const voiceOn = settings.answerMethod === 'voice' && (STANDALONE ? voiceAvailable === 'yes' : support.recognition);
+
   const start = async () => {
+    // Must be first: platform dictation only starts synchronously inside the click.
+    if (voiceOn) void startListeningFromGesture();
     setErr(null);
     unlockAudio();
-    if (settings.voice) quizmaster.say('Er dere klare? Da starter vi!', { interrupt: true });
+    if (settings.voice) quizmasterSay('Er dere klare? Da starter vi!', { interrupt: true });
     setStarting(true);
     const cfg = await call('host:configure', {
       players,
@@ -175,7 +181,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             <div className="mb-4 flex flex-wrap gap-2">
               <Pill tone={pool.length ? 'good' : 'bad'}>{pool.length} låter i spill</Pill>
               <Pill>{setup.mode === 'volley' ? 'Volleyball (3 sett)' : 'Enkeltspill'}</Pill>
-              <Pill>{settings.answerMethod === 'voice' && !STANDALONE ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
+              <Pill>{voiceOn ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
             </div>
             {pool.length === 0 && <p className="mb-3 text-sm text-gold">Legg til musikk først – for eksempel «Bruk demomusikk».</p>}
             {missingLocal > 0 && <p className="mb-3 text-sm text-gold">{missingLocal} låter må velges på nytt fra PC-en før de kan spilles.</p>}
@@ -189,7 +195,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             </Button>
             {STANDALONE && (
               <p className="mt-4 text-sm text-mute">
-                Dette er enkeltskjerm-versjonen: alt kjører i nettleseren på denne skjermen. Bruk de store buzzer-knappene eller tastene. Telefoner som buzzere og talestyring krever den fulle versjonen med server.
+                Dette er enkeltskjerm-versjonen: alt kjører i nettleseren på denne skjermen. Telefoner som buzzere krever den fulle versjonen med server.
               </p>
             )}
             {state && !STANDALONE && (
@@ -217,6 +223,43 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
               </div>
             )}
           </Card>
+
+          {STANDALONE && (
+            <Card title="Svarmetode">
+              <Segmented
+                label="Svarmetode"
+                value={settings.answerMethod}
+                onChange={(v) => settings.set('answerMethod', v)}
+                options={[
+                  { value: 'buzzer', label: 'Buzzer', hint: 'Skjermknapper eller tastatur, svar skrives' },
+                  {
+                    value: 'voice',
+                    label: 'Snakk høyt',
+                    hint: voiceAvailable === 'yes' ? 'Rop navnet og si svaret' : voiceAvailable === 'checking' ? 'Sjekker mikrofon …' : 'Ikke tilgjengelig her',
+                  },
+                ]}
+              />
+              {settings.answerMethod === 'voice' && voiceAvailable === 'yes' && (
+                <div className="mt-3 space-y-2 text-sm">
+                  <ol className="list-decimal space-y-1 pl-5 text-mute">
+                    <li>Når låten spiller: rop navnet ditt («{players[0]?.name}!» eller «{players[1]?.name}!»).</li>
+                    <li>Si svaret høyt: «Artisten er …, og låten heter …» (eller «Låt av artist»).</li>
+                    <li>Svaret fylles ut på skjermen og sendes automatisk etter 3 sekunder. Trykk «Rett opp» hvis det ble feil.</li>
+                  </ol>
+                  <Toggle id="auto-speech-sa" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Etter 3 sekunder – kan avbrytes og rettes" />
+                  <p className="text-mute">
+                    Første gang spør nettleseren om lov til å bruke mikrofonen. Lyden gjøres om til tekst av Anthropics taletjeneste; siden får bare ordene, aldri lyden. Buzzerne virker alltid i tillegg.
+                  </p>
+                  <VoiceTest players={players} />
+                </div>
+              )}
+              {settings.answerMethod === 'voice' && voiceAvailable === 'no' && (
+                <p className="mt-3 text-sm text-gold">
+                  Talestyring er ikke tilgjengelig i denne visningen. Den krever Chrome eller Edge på PC (eller Claude-appen på PC), og at du er logget inn. Buzzer brukes i stedet.
+                </p>
+              )}
+            </Card>
+          )}
 
           {!STANDALONE && <Card title="Svarmetode og mikrofon">
             <Segmented

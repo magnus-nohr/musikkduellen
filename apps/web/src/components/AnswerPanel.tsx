@@ -58,6 +58,11 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
           <p className="font-semibold">
             {voice.mode === 'answer' && voice.status === 'listening' ? '🎙️ Lytter … si for eksempel «Artisten er …, og låten heter …»' : '🎙️ Mikrofonen er ikke aktiv – skriv svaret'}
           </p>
+          {voice.needsGesture && (
+            <Button size="sm" variant="primary" className="mt-2" onClick={voice.startListening}>
+              🎙️ Slå på mikrofonen
+            </Button>
+          )}
           {draft?.transcript && (
             <p className="mt-2 text-lg">
               Jeg hørte: <q className="italic text-gold">{draft.transcript}</q>

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { GameEvent, PublicRoomState } from '@musikkduellen/shared';
 import { act, onGameEvents } from '../net/client';
-import { musicPlayer, quizmaster, sfx } from '../audio/runtime';
+import { musicPlayer, quizmaster, quizmasterSay, sfx } from '../audio/runtime';
 import { lineForEvent, type PhraseContext } from '../audio/phrases';
 import type { SfxName } from '../audio/sfx';
 import { resolveTrackUrl } from '../store/library';
@@ -79,14 +79,16 @@ export function useHostDirector(state: PublicRoomState | null) {
         if (name) sfx.play(name);
         const line = lineForEvent(e, ctx);
         if (!line) continue;
+        // In voice mode the player answers right after buzzing – don't talk over them (banner + sound only).
+        const voiceMode = useSettings.getState().answerMethod === 'voice';
         if (line.banner) ui.pushBanner(line.banner, line.tone);
         if (line.speech) {
           ui.setMessage(line.speech);
-          spoken.push(line.speech);
+          if (!(voiceMode && e.type === 'buzz')) spoken.push(line.speech);
         }
       }
       // Speak as one short queue; interrupt stale lines so the voice never lags behind the game.
-      spoken.slice(-2).forEach((t, i) => quizmaster.say(t, { interrupt: i === 0 }));
+      spoken.slice(-2).forEach((t, i) => quizmasterSay(t, { interrupt: i === 0 }));
     });
   }, []);
 

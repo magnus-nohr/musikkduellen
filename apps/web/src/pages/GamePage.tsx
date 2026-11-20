@@ -40,8 +40,14 @@ function MicBadge({ voice }: { voice: VoiceStatus }) {
   };
   const m = map[voice.status] ?? map.idle!;
   return (
-    <span data-testid="mic-status">
-      <Pill tone={m.tone}>{m.text}</Pill>
+    <span data-testid="mic-status" className="flex items-center gap-2">
+      {voice.needsGesture ? (
+        <Button size="sm" variant="primary" onClick={voice.startListening} data-testid="mic-on" title={voice.message}>
+          🎙️ Slå på mikrofonen
+        </Button>
+      ) : (
+        <Pill tone={m.tone}>{m.text}</Pill>
+      )}
     </span>
   );
 }
