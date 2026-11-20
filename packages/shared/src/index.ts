@@ -8,3 +8,4 @@ export * from './answers/matcher.js';
 export * from './answers/parseUtterance.js';
 export * from './answers/nameDetect.js';
 export * from './protocol.js';
+export * from './room/Room.js';

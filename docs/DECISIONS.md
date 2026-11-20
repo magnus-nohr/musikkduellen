@@ -16,3 +16,4 @@
 | D12 | **Ingen Spotify-integrasjon** | Spotifys utviklervilkår forbyr spill/quiz («name that tune»). Arkitekturen har et generelt `MusicSource`-grensesnitt som kan få en lovlig adapter dersom tillatelse gis. |
 | D13 | Romkoder på 4 tegn uten forvekslbare tegn; vertsnøkkel (18 byte) og spillernøkler lagres i `localStorage` | Lett å skrive av; gjenoppkobling etter nettverksbrudd eller sideoppdatering. Hastighetsbegrensning mot oppslag/opprettelse. |
 | D14 | Spor-id for lokale filer = hash av filnavn + størrelse + endringstid | Velges samme filer på nytt (f.eks. etter sideoppdatering), får de samme id – kampen kan fortsette. |
+| D15 | Romlogikken (`Room`) ligger i `packages/shared` med injisert kryptografi; en enkeltskjerm-versjon kjører den i nettleseren | Gir en lenke man kan klikke på uten installasjon eller server. Samme regler som serveren. Telefoner og talestyring krever serverversjonen. |

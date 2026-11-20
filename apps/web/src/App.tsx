@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { call, connect, act, ensureHostRoom, useRoom } from './net/client';
+import { call, connect, act, ensureHostRoom, useRoom, STANDALONE } from './net/client';
 import { usePath } from './lib/router';
 import { SetupPage } from './pages/SetupPage';
 import { GamePage } from './pages/GamePage';
@@ -57,10 +57,10 @@ function HostShell() {
 export function App() {
   const path = usePath();
   useEffect(() => connect(), []);
-  const m = path.match(/^\/spill\/([A-Za-z0-9]{4,8})\/?$/);
+  const m = STANDALONE ? null : path.match(/^\/spill\/([A-Za-z0-9]{4,8})\/?$/);
   return (
     <>
-      {m ? <PhonePage code={m[1]!.toUpperCase()} /> : path.startsWith('/spill') ? <JoinCodePage /> : <HostShell />}
+      {m ? <PhonePage code={m[1]!.toUpperCase()} /> : !STANDALONE && path.startsWith('/spill') ? <JoinCodePage /> : <HostShell />}
       <ErrorToast />
     </>
   );

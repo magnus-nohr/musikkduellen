@@ -1,0 +1,30 @@
+// Builds Musikkduellen as ONE self-contained HTML file that runs entirely in the browser
+// (single screen, buzzer mode, no server). Output: apps/web/dist-standalone/musikkduellen.html
+import { execSync } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const web = new URL('../apps/web/', import.meta.url).pathname;
+execSync('npx vite build --mode standalone', { cwd: web, stdio: 'inherit', env: { ...process.env, VITE_STANDALONE: '1' } });
+
+const dir = join(web, 'dist-standalone', 'assets');
+const files = readdirSync(dir);
+const js = files.filter((f) => f.endsWith('.js'));
+const css = files.filter((f) => f.endsWith('.css'));
+if (js.length !== 1) throw new Error(`Expected exactly one JS bundle, got ${js.join(', ')}`);
+
+const escapeScript = (s) => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
+const cssText = css.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+const jsText = escapeScript(readFileSync(join(dir, js[0]), 'utf8'));
+
+// No <html>/<head>/<body>: the page is meant to be embedded in a host skeleton,
+// but browsers also render this file fine when opened directly.
+const html = `<title>Musikkduellen</title>
+<meta name="description" content="Musikkquiz for to – appen er quizmasteren.">
+<style>${cssText}</style>
+<div id="root"></div>
+<script type="module">${jsText}</script>
+`;
+const out = join(web, 'dist-standalone', 'musikkduellen.html');
+writeFileSync(out, html);
+console.log(`Standalone page: ${out} (${(html.length / 1024).toFixed(0)} KB)`);

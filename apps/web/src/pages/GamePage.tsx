@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
 import { eligibleBuzzers } from '@musikkduellen/shared';
-import { act, useRoom } from '../net/client';
+import { act, useRoom, STANDALONE } from '../net/client';
 import { useHostDirector } from '../hooks/useHostDirector';
 import { useVoiceControl, type VoiceStatus } from '../hooks/useVoiceControl';
 import { useSettings } from '../store/settings';
@@ -153,7 +153,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
         <div className="flex flex-wrap items-center gap-2">
           {connection !== 'online' && <Pill tone="bad">⚠ Frakoblet – kobler til igjen …</Pill>}
           <MicBadge voice={voice} />
-          <span className="tabular hidden text-lg font-black tracking-widest text-gold sm:inline" title="Romkode">{state.code}</span>
+          {!STANDALONE && <span className="tabular hidden text-lg font-black tracking-widest text-gold sm:inline" title="Romkode">{state.code}</span>}
           <Button size="sm" onClick={toggleFullscreen} aria-label="Fullskjerm (F)">⛶ Fullskjerm</Button>
           <Button size="sm" onClick={() => setMenu(!menu)} aria-expanded={menu} data-testid="menu">☰ Meny</Button>
         </div>
@@ -161,7 +161,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
 
       {menu && (
         <div className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-panel p-4 sm:mx-6">
-          <ShareRoom code={state.code} compact />
+          {!STANDALONE && <ShareRoom code={state.code} compact />}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => settings.set('voice', !settings.voice)}>{settings.voice ? '🔊 Stemme på' : '🔇 Stemme av'}</Button>
             <Button size="sm" onClick={() => settings.set('sfx', !settings.sfx)}>{settings.sfx ? '🔔 Lydeffekter på' : '🔕 Lydeffekter av'}</Button>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
 import { eligibleBuzzers } from '@musikkduellen/shared';
-import { act } from '../net/client';
+import { act, STANDALONE } from '../net/client';
 import { getSpeechProvider, quizmasterRecentlySpoke } from '../audio/runtime';
 import { SpeechController } from '../speech/SpeechController';
 import type { SpeechStatus } from '../speech/types';
@@ -24,7 +24,7 @@ export interface VoiceStatus {
  *    player can see and correct before it is submitted.
  */
 export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
-  const enabled = useSettings((s) => s.answerMethod === 'voice');
+  const enabled = useSettings((s) => s.answerMethod === 'voice') && !STANDALONE;
   const lang = useSettings((s) => s.speechLang);
   const [status, setStatus] = useState<SpeechStatus>('idle');
   const [message, setMessage] = useState<string | undefined>();

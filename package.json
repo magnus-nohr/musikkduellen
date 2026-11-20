@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,magenta \"pnpm --filter @musikkduellen/server dev\" \"pnpm --filter @musikkduellen/web dev\"",
     "build": "pnpm --filter @musikkduellen/web build && pnpm --filter @musikkduellen/server build",
+    "build:standalone": "node scripts/build-standalone.mjs",
     "start": "node apps/server/dist/index.js",
     "test": "pnpm -r --if-present test",
     "test:e2e": "playwright test --trace off",

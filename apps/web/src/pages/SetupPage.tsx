@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { confusableNames, type Player, type PublicRoomState } from '@musikkduellen/shared';
-import { act, call, useRoom } from '../net/client';
+import { act, call, useRoom, STANDALONE } from '../net/client';
 import { allCategories, playableTracks, toTrackKeys, useLibrary } from '../store/library';
 import { useSettings, useSetup } from '../store/settings';
 import { quizmaster, unlockAudio } from '../audio/runtime';
@@ -175,7 +175,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             <div className="mb-4 flex flex-wrap gap-2">
               <Pill tone={pool.length ? 'good' : 'bad'}>{pool.length} låter i spill</Pill>
               <Pill>{setup.mode === 'volley' ? 'Volleyball (3 sett)' : 'Enkeltspill'}</Pill>
-              <Pill>{settings.answerMethod === 'voice' ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
+              <Pill>{settings.answerMethod === 'voice' && !STANDALONE ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
             </div>
             {pool.length === 0 && <p className="mb-3 text-sm text-gold">Legg til musikk først – for eksempel «Bruk demomusikk».</p>}
             {missingLocal > 0 && <p className="mb-3 text-sm text-gold">{missingLocal} låter må velges på nytt fra PC-en før de kan spilles.</p>}
@@ -187,7 +187,12 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             <Button variant="primary" size="xl" className="w-full" disabled={!canStart} onClick={() => void start()} data-testid="start-game">
               {starting ? 'Starter …' : '▶ Start spillet'}
             </Button>
-            {state && (
+            {STANDALONE && (
+              <p className="mt-4 text-sm text-mute">
+                Dette er enkeltskjerm-versjonen: alt kjører i nettleseren på denne skjermen. Bruk de store buzzer-knappene eller tastene. Telefoner som buzzere og talestyring krever den fulle versjonen med server.
+              </p>
+            )}
+            {state && !STANDALONE && (
               <div className="mt-6 border-t border-line pt-5">
                 <p className="mb-3 font-semibold">Telefoner som buzzere (valgfritt)</p>
                 <ShareRoom code={state.code} />
@@ -213,7 +218,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             )}
           </Card>
 
-          <Card title="Svarmetode og mikrofon">
+          {!STANDALONE && <Card title="Svarmetode og mikrofon">
             <Segmented
               label="Svarmetode"
               value={settings.answerMethod}
@@ -244,7 +249,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                 <MicTest players={players} lang={settings.speechLang} />
               </div>
             )}
-          </Card>
+          </Card>}
 
           <Card title="Lyd, stemme og visning">
             <Toggle id="voice" checked={settings.voice} onChange={(v) => settings.set('voice', v)} label="Quizmasterstemme" hint={quizmaster.isSupported() ? 'Norsk tekst-til-tale i nettleseren' : 'Ikke støttet – meldinger vises som tekst'} />

@@ -2,6 +2,10 @@ import { io, type Socket } from 'socket.io-client';
 import type { ClientToServerEvents, GameEvent, PublicRoomState, ServerToClientEvents } from '@musikkduellen/shared';
 import { create } from 'zustand';
 import { rid } from '../lib/id';
+import { localCall } from './localRoom';
+
+/** Built as a zero-install single-screen page: the room runs in the browser, no server or phones. */
+export const STANDALONE = import.meta.env.VITE_STANDALONE === '1';
 
 export type Session =
   | { kind: 'host'; code: string; hostToken: string }
@@ -35,13 +39,22 @@ export function onGameEvents(fn: EventListener): () => void {
   return () => eventListeners.delete(fn);
 }
 
-export const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
-  autoConnect: false,
-  transports: ['websocket', 'polling'],
-  reconnectionDelay: 500,
-  reconnectionDelayMax: 3000,
-});
+let socketInstance: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
 
+function getSocket(): Socket<ServerToClientEvents, ClientToServerEvents> {
+  if (socketInstance) return socketInstance;
+  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+    autoConnect: false,
+    transports: ['websocket', 'polling'],
+    reconnectionDelay: 500,
+    reconnectionDelayMax: 3000,
+  });
+  socketInstance = socket;
+  wire(socket);
+  return socket;
+}
+
+function wire(socket: Socket<ServerToClientEvents, ClientToServerEvents>) {
 socket.on('connect', () => {
   useRoom.setState({ connection: 'online' });
   void rejoin();
@@ -68,6 +81,7 @@ socket.on('kicked', ({ reason }) => {
     useRoom.setState({ session: { ...s, playerId: null, playerToken: null }, kicked: reason });
   }
 });
+}
 
 // Read-only test/debug hook (contains no answer keys – the server never sends them before reveal).
 if (typeof window !== 'undefined') {
@@ -75,6 +89,11 @@ if (typeof window !== 'undefined') {
 }
 
 export function connect() {
+  if (STANDALONE) {
+    useRoom.setState({ connection: 'online' });
+    return;
+  }
+  const socket = getSocket();
   if (!socket.connected) socket.connect();
 }
 
@@ -82,6 +101,19 @@ export type AckResult<T = object> = ({ ok: true } & T) | { ok: false; error: str
 
 /** Emit with acknowledgement and timeout. Never throws. */
 export async function call<T = object>(event: keyof ClientToServerEvents, payload: unknown = {}, timeoutMs = 5000): Promise<AckResult<T>> {
+  if (STANDALONE) {
+    const { result, state, events } = localCall(event, payload);
+    if (state) useRoom.setState({ state });
+    if (events.length) {
+      const version = state?.version ?? 0;
+      // Deliver after the state update, like the server's state → events order.
+      queueMicrotask(() => {
+        for (const l of eventListeners) l(events, version);
+      });
+    }
+    return result as AckResult<T>;
+  }
+  const socket = getSocket();
   try {
     const res = await (socket.timeout(timeoutMs) as unknown as { emitWithAck: (e: string, p: unknown) => Promise<AckResult<T>> }).emitWithAck(event, payload);
     return res;

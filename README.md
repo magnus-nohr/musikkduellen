@@ -4,6 +4,11 @@ En nettbasert musikkquiz for to venner – der **appen selv er quizmasteren**. D
 
 > Status: **Første spillbare versjon (v0.1)**. Se [docs/ROADMAP.md](docs/ROADMAP.md) for hva som er implementert, testet og planlagt.
 
+## Prøv uten å installere noe
+
+Enkeltskjerm-versjonen kjører helt i nettleseren (ingen server, ingen telefoner, buzzer-modus):
+`pnpm build:standalone` lager én fil, `apps/web/dist-standalone/musikkduellen.html`, som kan åpnes direkte eller publiseres som en nettside.
+
 ## Kom i gang (lokalt)
 
 Krav: Node.js 20+ og pnpm (`corepack enable` gir pnpm automatisk).
