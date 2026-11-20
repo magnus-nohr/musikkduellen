@@ -244,3 +244,35 @@ test('import av hel mappe: alle lydfiler i mappen og alle undermapper tas med, a
   await page.getByTestId('start-game').click();
   await expect(page.getByTestId('music-status')).toContainText('Låten spilles');
 });
+
+test('flere mapper: hver mappe legges til, vises i listen og kan fjernes', async ({ page }) => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const wav = Buffer.alloc(44 + 1600);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + 1600, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(1600, 40);
+  const base = mkdtempSync(join(tmpdir(), 'md-multi-'));
+  const rock = join(base, 'Rock');
+  const pop = join(base, 'Pop');
+  mkdirSync(join(rock, 'Live'), { recursive: true });
+  mkdirSync(pop, { recursive: true });
+  writeFileSync(join(rock, 'Band A - Sang 1.wav'), wav);
+  writeFileSync(join(rock, 'Live', 'Band A - Sang 2.wav'), wav);
+  writeFileSync(join(pop, 'Band B - Sang 3.wav'), wav);
+
+  await openHost(page);
+  await page.getByTestId('folder-input').setInputFiles(rock);
+  await expect(page.getByTestId('ready-count')).toHaveText('2');
+  await expect(page.getByTestId('import-folder')).toContainText('Legg til en mappe til');
+  await page.getByTestId('folder-input').setInputFiles(pop);
+  await expect(page.getByTestId('ready-count')).toHaveText('3');
+  const list = page.getByTestId('folder-list');
+  await expect(list).toContainText('Rock');
+  await expect(list).toContainText('(2)');
+  await expect(list).toContainText('Pop');
+  await page.getByRole('button', { name: 'Fjern Rock fra biblioteket' }).click();
+  await expect(page.getByTestId('ready-count')).toHaveText('1');
+  await expect(list).not.toContainText('Rock');
+});

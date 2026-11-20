@@ -29,7 +29,7 @@ export function OpenPanel({ match, voiceMode }: { match: PublicMatchState; voice
   const setMusic = (music: 'playing' | 'paused') => void act('host:music', { roundId: round.id, music });
 
   return (
-    <div className="flex w-full max-w-2xl flex-col items-center gap-5 text-center">
+    <div className="flex w-full max-w-2xl flex-col items-center gap-[clamp(0.5rem,2vh,1.25rem)] text-center">
       {isSteal && stealer ? (
         <div className="animate-pop" data-testid="steal-panel">
           <h2 className="text-3xl font-black sm:text-5xl" style={{ color: stealer === 'p2' ? 'var(--color-p2)' : 'var(--color-p1)' }}>
@@ -54,7 +54,7 @@ export function OpenPanel({ match, voiceMode }: { match: PublicMatchState; voice
         </div>
       ) : (
         <div>
-          <h2 className="text-3xl font-black sm:text-5xl">{ended ? 'Låten er ferdig' : round.music === 'paused' ? 'Pause' : 'Hvem kan låten?'}</h2>
+          <h2 className="text-3xl font-black sm:text-[clamp(1.75rem,5.5vh,3rem)]">{ended ? 'Låten er ferdig' : round.music === 'paused' ? 'Pause' : 'Hvem kan låten?'}</h2>
           <p className="mt-2 text-lg text-mute">
             {ended
               ? 'Ingen har svart ennå. Dere kan fortsatt buzze!'
@@ -154,7 +154,7 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
   const left = useCountdown(`adv:${round.id}`, secs, autoAdvance && !hold && !fixing, next);
 
   return (
-    <div className="flex w-full max-w-3xl animate-pop flex-col items-center gap-5 text-center" data-testid="reveal-panel">
+    <div className="flex w-full max-w-3xl animate-pop flex-col items-center gap-[clamp(0.4rem,1.8vh,1.25rem)] text-center" data-testid="reveal-panel">
       <p className="text-sm font-bold uppercase tracking-[0.3em] text-mute">{round.endReason === 'skipped' ? 'Låten ble hoppet over' : 'Fasit'}</p>
       {roundParts(round).includes('film') ? (
         <div>
@@ -167,10 +167,10 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
         </div>
       ) : (
         <div>
-          <p className="text-4xl font-black leading-tight sm:text-6xl" data-testid="reveal-title">
+          <p className="text-4xl font-black leading-tight sm:text-[clamp(1.75rem,7vh,3.75rem)]" data-testid="reveal-title">
             {round.reveal?.title ?? '—'}
           </p>
-          <p className="mt-2 text-2xl font-semibold text-accent sm:text-3xl" data-testid="reveal-artist">
+          <p className="mt-1 text-2xl font-semibold text-accent sm:text-[clamp(1.25rem,3.5vh,1.875rem)]" data-testid="reveal-artist">
             {round.reveal?.artist ?? ''}
           </p>
         </div>

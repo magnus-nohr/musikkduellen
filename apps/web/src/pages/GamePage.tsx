@@ -23,9 +23,25 @@ function isTyping(e: KeyboardEvent) {
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 }
 
+const FULLSCREEN_TIP = /Mac/i.test(typeof navigator !== 'undefined' ? navigator.platform : '')
+  ? 'Fullskjerm ble ikke tillatt her. Trykk Ctrl + Cmd + F for å vise nettleseren i fullskjerm.'
+  : 'Fullskjerm ble ikke tillatt her. Trykk F11 for å vise nettleseren i fullskjerm.';
+
+/**
+ * Fullscreen from a click. Inside some embeddings (e.g. a page shown inside claude.ai) the browser can
+ * refuse it, or only the inner frame grows – then tell the player how to get real fullscreen (F11).
+ */
 export function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => undefined);
+    return;
+  }
+  const el = document.documentElement;
+  if (!document.fullscreenEnabled || !el.requestFullscreen) {
+    useRoom.getState().setError(FULLSCREEN_TIP);
+    return;
+  }
+  el.requestFullscreen().catch(() => useRoom.getState().setError(FULLSCREEN_TIP));
 }
 
 function MicBadge({ voice }: { voice: VoiceStatus }) {
@@ -146,7 +162,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
   const playing = round?.music === 'playing';
 
   return (
-    <div className={`relative flex min-h-full flex-col ${settings.animations ? '' : 'no-anim'}`}>
+    <div className={`relative flex min-h-full flex-col lg:h-dvh lg:min-h-0 lg:overflow-hidden ${settings.animations ? '' : 'no-anim'}`}>
       {settings.animations && (
         <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
           <div className="absolute -left-40 -top-40 h-[32rem] w-[32rem] animate-float rounded-full bg-p1/10 blur-3xl" />
@@ -154,7 +170,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
         </div>
       )}
 
-      <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <div className="flex items-center gap-3">
           <span className="text-xl font-black tracking-tight">
             Musikk<span className="text-accent">duellen</span>
@@ -204,19 +220,19 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
         </div>
       )}
 
-      <main className="grid flex-1 grid-cols-2 gap-4 px-4 pb-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-6">
-        <div className="col-span-1 lg:order-1">
+      <main className="grid flex-1 grid-cols-2 gap-4 px-4 pb-4 sm:px-6 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-[clamp(0.75rem,2vh,1.5rem)] lg:pb-3">
+        <div className="col-span-1 lg:order-1 lg:min-h-0">
           {p1 && (
             <PlayerPanel player={p1} side="left" points={match.points[p1.id] ?? 0} target={match.config.targetPoints} setsWon={match.setsWon[p1.id] ?? 0} setsToWin={match.config.setsToWin} mode={match.config.mode} status={statusOf(p1.id)} allPoints={match.points} connected={slot(p1.id)?.connected} keyHint={settings.keyP1} onBuzz={() => buzzFor(p1.id)} canBuzz={eligible.includes(p1.id)} />
           )}
         </div>
-        <div className="col-span-1 lg:order-3">
+        <div className="col-span-1 lg:order-3 lg:min-h-0">
           {p2 && (
             <PlayerPanel player={p2} side="right" points={match.points[p2.id] ?? 0} target={match.config.targetPoints} setsWon={match.setsWon[p2.id] ?? 0} setsToWin={match.config.setsToWin} mode={match.config.mode} status={statusOf(p2.id)} allPoints={match.points} connected={slot(p2.id)?.connected} keyHint={settings.keyP2} onBuzz={() => buzzFor(p2.id)} canBuzz={eligible.includes(p2.id)} />
           )}
         </div>
-        <section className="col-span-2 flex flex-col items-center justify-center gap-5 rounded-[2rem] border border-line bg-panel/60 p-5 lg:order-2 lg:col-span-1" aria-label="Quizmaster">
-          <div className="h-28 w-full max-w-xl sm:h-36">
+        <section className="col-span-2 flex flex-col items-center justify-center gap-5 rounded-[2rem] border border-line bg-panel/60 p-5 lg:order-2 lg:col-span-1 lg:min-h-0 lg:gap-[clamp(0.4rem,1.6vh,1.25rem)] lg:overflow-y-auto lg:p-[clamp(0.75rem,2vh,1.25rem)]" aria-label="Quizmaster">
+          <div className="h-24 w-full max-w-xl shrink-0 sm:h-[clamp(2.5rem,12vh,9rem)]">
             <Visualizer active={playing} animations={settings.animations} />
           </div>
           <div className="flex items-center gap-3 text-mute" data-testid="music-status">
@@ -233,7 +249,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
         </section>
       </main>
 
-      <footer className="px-6 pb-3 text-center text-xs text-mute">
+      <footer className="px-6 pb-2 text-center text-xs text-mute [@media(max-height:820px)]:hidden">
         Taster: <kbd>{settings.keyP1.toUpperCase()}</kbd> buzz {p1?.name} · <kbd>{settings.keyP2.toUpperCase()}</kbd> buzz {p2?.name} · <kbd>Mellomrom</kbd> pause/fortsett · <kbd>Enter</kbd> neste låt · <kbd>F</kbd> fullskjerm
       </footer>
 

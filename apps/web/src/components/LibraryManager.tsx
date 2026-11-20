@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filesFromDrop } from '../music/folderImport';
 import { AiCleanup } from './AiCleanup';
-import { useLibrary, type LibTrack } from '../store/library';
+import { folders as folderList, useLibrary, type LibTrack } from '../store/library';
 import { Button, Pill } from './ui';
 
 const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.ogg,.oga,.opus,.wav,.flac,.webm';
@@ -38,23 +38,12 @@ function TrackRow({ t }: { t: LibTrack }) {
         {t.source === 'demo' ? <Pill tone="accent">Demo</Pill> : <span className="truncate">{t.fileName}</span>}
         {!t.available && <Pill tone="bad">Filen må velges på nytt</Pill>}
         {t.needsReview && <Pill tone="gold">Mangler artist eller tittel</Pill>}
-        {t.film && <Pill tone="accent">🎬 {t.film}</Pill>}
         {t.categories.map((c) => (
           <Pill key={c}>{c}</Pill>
         ))}
       </div>
       {open && (
         <>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-xs text-mute">Film (for Movies-modus – tomt hvis låten ikke er fra en film)</span>
-            <input defaultValue={t.film ?? ''} onBlur={(e) => update(t.id, { film: e.target.value.trim() || undefined })} className="w-full rounded-lg border border-line bg-bg px-3 py-2" aria-label={`Film for ${t.fileName ?? t.id}`} />
-          </label>
-          <label className="block">
-            <span className="text-xs text-mute">Godkjente alternative filmnavn (komma)</span>
-            <input defaultValue={(t.filmAliases ?? []).join(', ')} onBlur={(e) => update(t.id, { filmAliases: splitList(e.target.value) })} className="w-full rounded-lg border border-line bg-bg px-3 py-2" />
-          </label>
-        </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <label className="block">
             <span className="text-xs text-mute">Godkjente alternative artistnavn (komma)</span>
@@ -76,7 +65,9 @@ function TrackRow({ t }: { t: LibTrack }) {
 }
 
 export function LibraryManager() {
-  const { tracks, importing, importProgress, lastImport, importFiles, addDemo, removeDemo, clearLocal } = useLibrary();
+  const { tracks, importing, importProgress, lastImport, importFiles, addDemo, removeDemo, clearLocal, removeFolder } = useLibrary();
+  const folders = folderList(tracks);
+  const hasLocal = tracks.some((t) => t.source === 'local');
   const input = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   // `webkitdirectory` (supported by Chrome, Edge, Firefox and Safari) is not in React's typings.
@@ -124,13 +115,13 @@ export function LibraryManager() {
         }}
         className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition ${dragOver ? 'border-accent bg-accent/10' : 'border-line'}`}
       >
-        <p className="font-semibold">Velg en mappe med musikk – alle undermapper tas med</p>
+        <p className="font-semibold">{hasLocal ? 'Legg til flere mapper – de kommer i tillegg til de du har' : 'Velg en mappe med musikk – alle undermapper tas med'}</p>
         <p className="text-sm text-mute">
-          Du kan også dra mapper eller enkeltfiler hit. MP3, M4A, OGG, WAV, FLAC m.m. Andre filer (bilder, spillelister) hoppes over. Filene blir på denne maskinen – de lastes ikke opp. Artist og tittel leses fra ID3-tagger eller filnavnet.
+          Velg én mappe om gangen, eller dra flere mapper hit samtidig. MP3, M4A, OGG, WAV, FLAC m.m. Andre filer (bilder, spillelister) hoppes over. Filene blir på denne maskinen – de lastes ikke opp. Artist og tittel leses fra ID3-tagger eller filnavnet.
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" onClick={() => folderInput.current?.click()} disabled={importing} data-testid="import-folder">
-            📁 Velg mappe
+            📁 {hasLocal ? 'Legg til en mappe til' : 'Velg mappe'}
           </Button>
           <Button onClick={() => input.current?.click()} disabled={importing} data-testid="import-files">
             🎵 Velg enkeltfiler
@@ -174,6 +165,23 @@ export function LibraryManager() {
             if (f.length) void importFiles(f, { folder: true });
           }}
         />
+        {folders.length > 0 && (
+          <div className="flex w-full flex-wrap justify-center gap-2" aria-label="Mapper i biblioteket" data-testid="folder-list">
+            {folders.map((f) => (
+              <span key={f.name || '_files'} className="inline-flex items-center gap-1 rounded-full bg-line/60 py-1 pl-3 pr-1 text-sm">
+                {f.name ? `📁 ${f.name}` : '🎵 Enkeltfiler'} <span className="text-mute">({f.count})</span>
+                <button
+                  type="button"
+                  className="ml-1 cursor-pointer rounded-full px-2 py-0.5 text-mute hover:bg-bad/20 hover:text-bad"
+                  aria-label={`Fjern ${f.name || 'enkeltfilene'} fra biblioteket`}
+                  onClick={() => removeFolder(f.name)}
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {importProgress && (
           <p role="status" className="text-sm">
             Leser metadata … {importProgress.done}/{importProgress.total}

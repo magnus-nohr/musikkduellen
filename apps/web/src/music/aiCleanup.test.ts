@@ -17,17 +17,17 @@ describe('AI metadata cleanup', () => {
   it('keeps only well-formed suggestions for ids that were asked about', () => {
     const out = sanitize(
       [
-        { id: 'a', artist: 'Toto', title: 'Africa', film: null, confidence: 'high' },
-        { id: 'b', artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic', confidence: 'high' },
-        { id: 'zzz', artist: 'X', title: 'Y', film: null, confidence: 'high' },
+        { id: 'a', artist: 'Toto', title: 'Africa', confidence: 'high' },
+        { id: 'b', artist: 'Céline Dion', title: 'My Heart Will Go On', confidence: 'high' },
+        { id: 'zzz', artist: 'X', title: 'Y', confidence: 'high' },
         { id: 'a', artist: '', title: 'no artist' },
         'garbage',
       ],
       asked,
     );
     expect(out).toEqual([
-      { id: 'a', artist: 'Toto', title: 'Africa', film: null, confidence: 'high' },
-      { id: 'b', artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic', confidence: 'high' },
+      { id: 'a', artist: 'Toto', title: 'Africa', confidence: 'high' },
+      { id: 'b', artist: 'Céline Dion', title: 'My Heart Will Go On', confidence: 'high' },
     ]);
     expect(sanitize({ not: 'an array' }, asked)).toEqual([]);
   });

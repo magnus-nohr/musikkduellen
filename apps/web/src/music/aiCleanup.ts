@@ -1,6 +1,6 @@
 /**
  * «Kvalitetssikre med Claude»: asks Claude (through the claude.ai page's `sample` capability, on the
- * viewer's own account) for the canonical artist, title and – for soundtrack songs – the film, based on
+ * viewer's own account) for the canonical artist and title, based on
  * messy MP3 file names and tags. Results are SUGGESTIONS: nothing changes until the user accepts them.
  * Only available in the published single-screen page; elsewhere `getSampler()` resolves null.
  */
@@ -18,7 +18,6 @@ export interface CleanupSuggestion {
   id: string;
   artist: string;
   title: string;
-  film: string | null;
   confidence: 'high' | 'medium' | 'low';
 }
 
@@ -39,7 +38,7 @@ export function getSampler(): Promise<SampleFn | null> {
 export const BATCH_SIZE = 30;
 
 export function buildPrompt(items: CleanupItem[]): string {
-  const rows = items.map((t) => ({ id: t.id, file: t.fileName ?? '', artist: t.artist, title: t.title, album: t.album ?? '', film: t.film ?? '' }));
+  const rows = items.map((t) => ({ id: t.id, file: t.fileName ?? '', artist: t.artist, title: t.title, album: t.album ?? '' }));
   return `You are cleaning up the metadata of a personal MP3 library used for a music quiz.
 For each item you get the file name and the current artist/title tags. They are often polluted with track numbers,
 "Official Video", bitrates, website names, remaster notes, featured artists, or have artist and title swapped.
@@ -49,9 +48,8 @@ Rules:
 - Keep the official spelling and language of the release (Norwegian titles stay Norwegian).
 - Remove junk. Drop "feat." credits from the artist unless they are the main credit.
 - If you do not recognise the song, keep the current values with only obvious junk removed, and set confidence "low". Never invent a song.
-- "film": the commonly known name of the film ONLY if this recording is well known from that film's soundtrack; otherwise null.
 - Reply with ONLY a JSON array with one object per item, in the same order:
-  {"id": string, "artist": string, "title": string, "film": string | null, "confidence": "high" | "medium" | "low"}
+  {"id": string, "artist": string, "title": string, "confidence": "high" | "medium" | "low"}
 
 Items:
 ${JSON.stringify(rows)}`;
@@ -69,9 +67,8 @@ export function sanitize(raw: unknown, asked: CleanupItem[]): CleanupSuggestion[
     const artist = typeof o.artist === 'string' ? o.artist.trim().slice(0, 200) : '';
     const title = typeof o.title === 'string' ? o.title.trim().slice(0, 200) : '';
     if (!artist || !title) continue;
-    const film = typeof o.film === 'string' && o.film.trim() ? o.film.trim().slice(0, 200) : null;
     const confidence = o.confidence === 'high' || o.confidence === 'medium' ? o.confidence : 'low';
-    out.push({ id: o.id, artist, title, film, confidence });
+    out.push({ id: o.id, artist, title, confidence });
   }
   return out;
 }

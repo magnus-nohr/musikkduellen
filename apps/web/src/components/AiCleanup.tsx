@@ -4,12 +4,12 @@ import { useLibrary } from '../store/library';
 import { Button, Pill } from './ui';
 
 interface Change extends CleanupSuggestion {
-  before: { artist: string; title: string; film?: string };
+  before: { artist: string; title: string };
   accept: boolean;
 }
 
 /**
- * «Kvalitetssikre med Claude»: suggests the canonical artist / title / film for messy MP3 tags.
+ * «Kvalitetssikre med Claude»: suggests the canonical artist / title for messy MP3 tags.
  * Nothing changes until the user ticks the suggestions and presses «Bruk».
  */
 export function AiCleanup() {
@@ -41,16 +41,15 @@ export function AiCleanup() {
     setChanges(null);
     setProgress({ done: 0, total: local.length });
     try {
-      const items = local.map((t) => ({ id: t.id, fileName: t.fileName, artist: t.artist, title: t.title, film: t.film }));
+      const items = local.map((t) => ({ id: t.id, fileName: t.fileName, artist: t.artist, title: t.title }));
       const out = await suggestCleanup(items, { signal: ctl.signal, onProgress: (done, total) => setProgress({ done, total }) });
       const byId = new Map(local.map((t) => [t.id, t]));
       const diff: Change[] = [];
       for (const s of out) {
         const t = byId.get(s.id);
         if (!t) continue;
-        const filmChanged = !!s.film && s.film !== (t.film ?? '');
-        if (s.artist !== t.artist || s.title !== t.title || filmChanged) {
-          diff.push({ ...s, film: filmChanged ? s.film : (t.film ?? null), before: { artist: t.artist, title: t.title, film: t.film }, accept: s.confidence !== 'low' });
+        if (s.artist !== t.artist || s.title !== t.title) {
+          diff.push({ ...s, before: { artist: t.artist, title: t.title }, accept: s.confidence !== 'low' });
         }
       }
       setChanges(diff);
@@ -69,7 +68,7 @@ export function AiCleanup() {
     let n = 0;
     for (const c of changes) {
       if (!c.accept) continue;
-      updateTrack(c.id, { artist: c.artist, title: c.title, ...(c.film ? { film: c.film } : {}) });
+      updateTrack(c.id, { artist: c.artist, title: c.title });
       n++;
     }
     setChanges(null);
@@ -84,7 +83,7 @@ export function AiCleanup() {
         <div>
           <p className="font-semibold">✨ Kvalitetssikre med Claude</p>
           <p className="text-sm text-mute">
-            Claude foreslår riktig artist, låttittel og film ut fra filnavnene. Du ser alle endringer før noe lagres. Bruker din egen Claude-konto; første gang spør siden om lov.
+            Claude foreslår riktig artist og låttittel ut fra filnavnene. Du ser alle endringer før noe lagres. Bruker din egen Claude-konto; første gang spør siden om lov.
           </p>
         </div>
         {running ? (
@@ -125,11 +124,9 @@ export function AiCleanup() {
                 <div className="min-w-0 flex-1">
                   <p className="text-mute line-through decoration-mute/50">
                     {c.before.artist || '–'} – {c.before.title || '–'}
-                    {c.before.film ? ` (🎬 ${c.before.film})` : ''}
                   </p>
                   <p className="font-semibold">
                     {c.artist} – {c.title}
-                    {c.film ? <span className="text-accent"> · 🎬 {c.film}</span> : null}
                   </p>
                 </div>
                 <Pill tone={c.confidence === 'high' ? 'good' : c.confidence === 'medium' ? 'gold' : 'bad'}>

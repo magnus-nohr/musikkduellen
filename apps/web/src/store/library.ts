@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { TrackKey } from '@musikkduellen/shared';
 import { DEMO_TRACKS, demoTrackUrl } from '../music/demoTracks';
-import { checkAudioFile, decadeCategory, fileFingerprint, filmFromAlbum, genreCategory, readTrackMetadata } from '../music/metadata';
+import { checkAudioFile, decadeCategory, fileFingerprint, genreCategory, readTrackMetadata } from '../music/metadata';
 import type { MusicSource, SourceKind } from '../music/sources';
 import { relativePath, selectAudioFiles } from '../music/folderImport';
 import { MAX_TRACKS } from '@musikkduellen/shared';
@@ -53,11 +53,12 @@ interface LibraryStore {
   importFiles(files: File[], opts?: ImportOptions): Promise<ImportReport>;
   updateTrack(id: string, patch: Partial<Pick<LibTrack, 'artist' | 'title' | 'artistAliases' | 'titleAliases' | 'categories' | 'film' | 'filmAliases'>>): void;
   removeTrack(id: string): void;
+  /** Remove every local track imported from a folder (top-level folder name). */
+  removeFolder(folder: string): void;
   clearLocal(): void;
 }
 
 const LIB_KEY = 'md.library';
-const DEMO_FILMS = ['Fjordens hemmelighet', 'Operasjon Mørketid', 'Kaptein Kråke', 'Siste tog til Bodø', 'Midnattssol', 'Isbjørnens hevn', 'Byen som aldri sov', 'Mysteriet på Lindesnes'];
 const files = new Map<string, File>();
 const urls = new Map<string, string>();
 
@@ -71,18 +72,12 @@ function persist(tracks: LibTrack[]) {
 }
 
 function initial(): LibTrack[] {
-  return load<Persisted[]>(LIB_KEY, []).map((t) => {
-    const track: LibTrack = { ...t, available: t.source === 'demo' };
-    // Older saved demo tracks had no film: give them their fictional film so Movies mode works.
-    if (t.source === 'demo' && !t.film) {
-      const i = DEMO_TRACKS.findIndex((d) => d.id === t.id);
-      if (i >= 0) {
-        track.film = DEMO_FILMS[i % DEMO_FILMS.length];
-        if (!track.categories.includes('Film')) track.categories = [...track.categories, 'Film'];
-      }
-    }
-    return track;
-  });
+  // Movies mode was removed: drop film data saved by earlier versions.
+  return load<Persisted[]>(LIB_KEY, []).map(({ film: _f, filmAliases: _fa, ...t }) => ({
+    ...t,
+    categories: t.categories.filter((c) => c !== 'Film' || t.source !== 'demo'),
+    available: t.source === 'demo',
+  }));
 }
 
 function needsReview(t: Pick<LibTrack, 'artist' | 'title'>) {
@@ -97,16 +92,14 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
 
   addDemo() {
     const existing = new Set(get().tracks.map((t) => t.id));
-    const demo: LibTrack[] = DEMO_TRACKS.filter((d) => !existing.has(d.id)).map((d, i) => ({
+    const demo: LibTrack[] = DEMO_TRACKS.filter((d) => !existing.has(d.id)).map((d) => ({
       id: d.id,
       source: 'demo',
       artist: d.artist,
       title: d.title,
       artistAliases: [],
       titleAliases: [],
-      categories: [...d.categories, 'Film'],
-      // Fictional films so Movies mode can be tried with the demo music.
-      film: DEMO_FILMS[i % DEMO_FILMS.length],
+      categories: d.categories,
       durationSec: d.durationSec,
       available: true,
       needsReview: false,
@@ -162,8 +155,7 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
           } catch {
             meta = {};
           }
-          const film = filmFromAlbum(meta.album);
-          const categories = [decadeCategory(meta.year), genreCategory(meta.genre), film ? 'Film' : null].filter((c): c is string => !!c);
+          const categories = [decadeCategory(meta.year), genreCategory(meta.genre)].filter((c): c is string => !!c);
           const t: LibTrack = {
             id,
             source: 'local',
@@ -174,7 +166,6 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
             categories,
             year: meta.year,
             genre: meta.genre,
-            film,
             fileName: relativePath(file),
             durationSec: meta.durationSec,
             available: true,
@@ -217,6 +208,13 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
     persist(tracks);
   },
 
+  removeFolder(folder) {
+    const keep = get().tracks.filter((t) => t.source !== 'local' || folderOf(t) !== folder);
+    for (const t of get().tracks) if (!keep.includes(t)) files.delete(t.id);
+    set({ tracks: keep });
+    persist(keep);
+  },
+
   clearLocal() {
     files.clear();
     for (const u of urls.values()) URL.revokeObjectURL(u);
@@ -240,13 +238,22 @@ export function toTrackKeys(tracks: LibTrack[]): TrackKey[] {
     title: t.title,
     artistAliases: t.artistAliases.filter(Boolean),
     titleAliases: t.titleAliases.filter(Boolean),
-    ...(t.film?.trim() ? { film: t.film.trim(), filmAliases: (t.filmAliases ?? []).filter(Boolean) } : {}),
     categories: t.categories,
   }));
 }
 
-export function filmTracks(tracks: LibTrack[]): LibTrack[] {
-  return playableTracks(tracks).filter((t) => !!t.film?.trim());
+/** Top-level folder a local track came from ('' for files picked one by one). */
+export function folderOf(t: Pick<LibTrack, 'fileName'>): string {
+  const p = t.fileName ?? '';
+  const i = p.indexOf('/');
+  return i > 0 ? p.slice(0, i) : '';
+}
+
+/** Imported folders with track counts, for the library overview. */
+export function folders(tracks: LibTrack[]): Array<{ name: string; count: number }> {
+  const m = new Map<string, number>();
+  for (const t of tracks) if (t.source === 'local') m.set(folderOf(t), (m.get(folderOf(t)) ?? 0) + 1);
+  return [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
 }
 
 export function allCategories(tracks: LibTrack[]): Array<{ name: string; count: number }> {

@@ -18,6 +18,9 @@ export function filmFromSpeech(t: string): string {
     .trim();
 }
 
+/** The answer is complete after this much silence (owner's choice after play-testing: 1.5 s). */
+export const SILENCE_MS = 1500;
+
 export interface VoiceStatus {
   enabled: boolean;
   status: SpeechStatus;
@@ -112,7 +115,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
         },
         // Platform dictation delivers settled phrases a bit later than the Web Speech API: wait longer.
         // Keep listening until the answer is actually sent, so a pause between artist and title is fine.
-        { autoStart: !raw.requiresGesture, settleMs: raw.requiresGesture ? 1800 : 1200, incompleteSettleMs: 3500, keepListening: true },
+        { autoStart: !raw.requiresGesture, settleMs: SILENCE_MS, incompleteSettleMs: SILENCE_MS, keepListening: true },
       );
       ctrl.current = c;
       setReadyTick((n) => n + 1);

@@ -42,7 +42,9 @@ Forklaring: ✅ implementert og automatisk testet · 🟢 implementert, manuelt 
 
 ## Nytt etter prøvespill
 - ✅ Lytter videre etter artisten til svaret er sendt (pause før tittel går fint)
-- ✅ Quiztype «🎬 Movies»: gjett filmen låten er fra
+- ⬜ Quiztype «Movies» – fjernet igjen etter prøvespill (ingen filmdata i MP3-filene)
+- ✅ Flere mapper: legges til etter hverandre, vises med antall og kan fjernes
+- ✅ Svar sendes etter 1,5 s stillhet; spillskjermen passer i nettleservinduet
 - ✅ «Svært raus» (≈ 50 %) og automatisk fjerning av filnavnstøy i titler
 - ✅ «Kvalitetssikre med Claude» (testet med simulert Claude; 🟡 ikke med ekte Claude-svar)
 

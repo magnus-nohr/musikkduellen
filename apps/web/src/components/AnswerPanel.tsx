@@ -1,10 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PublicMatchState } from '@musikkduellen/shared';
 import { openParts } from '@musikkduellen/shared';
 import { act } from '../net/client';
 import { useSettings } from '../store/settings';
 import { useDraft } from '../store/ui';
-import { useCountdown } from '../hooks/useCountdown';
 import { Button, TextInput } from './ui';
 import type { VoiceStatus } from '../hooks/useVoiceControl';
 import { VoiceSwitch } from './VoiceTest';
@@ -28,7 +27,7 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
   }, [token, responder.id]);
 
   const submit = () => {
-    const d = useDraft.getState().draft;
+    const d = useDraft.getState().draft?.token === token ? useDraft.getState().draft : null;
     void act('game:answer', {
       roundId: round.id,
       playerId: responder.id,
@@ -43,18 +42,27 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
   // The answer key sorts out artist vs title on the server, so an unsplit sentence is fine to send.
   // Only near-silence / very low recognition confidence waits for the player.
   const unclear = !!draft?.finalAt && (!draft.transcript.trim() || draft.confidence < 0.3);
-  const autoKey = draft?.finalAt && !draft.edited && !unclear && autoSubmit ? `${token}:${draft.finalAt}` : null;
-  const left = useCountdown(autoKey, 3, !!autoKey, submit);
+  // Spoken answers are sent as soon as the speaker has been silent for 1.5 s (no extra countdown).
+  // Only a draft that belongs to THIS turn may be sent (the previous round's draft lingers for one render).
+  const autoKey = draft?.token === token && draft.finalAt && !draft.edited && !unclear && autoSubmit ? `${token}:${draft.finalAt}` : null;
+  const sentFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (autoKey && sentFor.current !== autoKey) {
+      sentFor.current = autoKey;
+      submit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey]);
 
   const edit = (field: 'artist' | 'title' | 'film') => (v: string) => useDraft.getState().patch({ [field]: v, edited: true });
 
   return (
-    <div className="w-full max-w-2xl animate-pop rounded-[2rem] border-2 bg-panel/95 p-6 shadow-2xl backdrop-blur sm:p-8" style={{ borderColor: color }} data-testid="answer-panel">
+    <div className="w-full max-w-2xl animate-pop rounded-[2rem] border-2 bg-panel/95 p-6 shadow-2xl backdrop-blur sm:p-[clamp(1rem,3vh,2rem)]" style={{ borderColor: color }} data-testid="answer-panel">
       <p className="text-center text-sm font-bold uppercase tracking-[0.3em] text-mute">Svarrett</p>
-      <h2 className="mb-1 text-center text-4xl font-black sm:text-5xl" style={{ color }}>
+      <h2 className="mb-1 text-center text-4xl font-black sm:text-[clamp(1.75rem,5vh,3rem)]" style={{ color }}>
         {responder.name.toUpperCase()} SVARER!
       </h2>
-      <p className="mb-5 text-center text-mute">
+      <p className="mb-3 text-center text-mute">
         {parts.includes('film')
           ? 'Hvilken film er låten fra?'
           : parts.length === 2
@@ -106,15 +114,10 @@ export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: 
         )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         <Button variant={responder.id === 'p2' ? 'p2' : 'p1'} size="lg" onClick={submit} data-testid="submit-answer">
-          {left !== null ? `Sender om ${left} …` : 'Send svar'}
+          Send svar
         </Button>
-        {left !== null && (
-          <Button size="lg" onClick={() => useDraft.getState().patch({ edited: true })}>
-            Rett opp
-          </Button>
-        )}
         <Button variant="subtle" size="lg" onClick={() => void act('game:pass', { roundId: round.id, playerId: responder.id })} data-testid="pass-answer">
           Stå over
         </Button>

@@ -198,7 +198,7 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await expect(page.getByTestId('points-p1')).toHaveText('2');
   });
 
-  test('pause mellom artist og tittel: begge deler kommer med', async ({ page }) => {
+  test('kort pause (under 1,5 s) mellom artist og tittel: begge deler kommer med, og svaret sendes straks etter', async ({ page }) => {
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
     await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
     await installDictationMock(page);
@@ -218,47 +218,13 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.evaluate(() => (window as any).__dictation.partial('Robert'));
     await expect(page.getByTestId('answer-panel')).toBeVisible();
     await page.evaluate((t) => (window as any).__dictation.final(`artisten er ${t.artist}`), a);
-    await page.waitForTimeout(2200); // a real pause before the title
+    await page.waitForTimeout(1000); // a short pause before the title (< 1.5 s silence limit)
     await expect(page.getByTestId('answer-panel')).toBeVisible(); // still listening, not submitted
     await page.evaluate((t) => (window as any).__dictation.final(`og låten heter ${t.title}`), a);
+    const t0 = Date.now();
     await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 12_000 });
+    expect(Date.now() - t0).toBeLessThan(3000); // sent ~1.5 s after the last word
     await expect(page.getByTestId('points-p2')).toHaveText('2');
-  });
-
-  test('Movies-modus: svaret er filmen, med stemme', async ({ page }) => {
-    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
-    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
-    await installDictationMock(page);
-    await page.addInitScript(() => {
-      if (sessionStorage.getItem('seeded')) return;
-      sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'voice', autoSubmitSpeech: true, voiceDefaultApplied: true }));
-    });
-    await page.goto('http://standalone.test/');
-    await page.getByTestId('add-demo').click();
-    await page.getByRole('radio', { name: /Movies/ }).click();
-    await expect(page.getByTestId('target-points')).toHaveValue('5');
-    await page.getByTestId('start-game').click();
-    await expect(page.getByTestId('mic-status')).toContainText('Lytter etter navn');
-    const a = await page.evaluate(() => {
-      const s = (window as any).__musikkduellen.getState();
-      return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
-    });
-    expect(a.film).toBeTruthy();
-    // Typed: the song title is not the answer
-    await page.getByTestId('buzz-p1').click();
-    await expect(page.locator('#answer-film')).toBeVisible();
-    await expect(page.locator('#answer-artist')).toHaveCount(0);
-    await page.fill('#answer-film', a.title);
-    await page.getByTestId('submit-answer').click();
-    await expect(page.getByTestId('steal-panel')).toContainText('ROBERT KAN STJELE 1 POENG');
-    // Robert steals by voice
-    await page.evaluate(() => (window as any).__dictation.partial('Robert'));
-    await expect(page.getByTestId('answer-panel')).toContainText('ROBERT SVARER');
-    await page.evaluate((t) => (window as any).__dictation.final(`det er fra filmen ${t.film}`), a);
-    await expect(page.getByTestId('reveal-film')).toContainText(a.film, { timeout: 10_000 });
-    await expect(page.getByTestId('points-p2')).toHaveText('1');
-    await expect(page.getByTestId('points-p1')).toHaveText('0');
   });
 
   test('kvalitetssikring med Claude: forslag vises, og bare godkjente endringer lagres', async ({ page }) => {
@@ -271,10 +237,10 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
           const rows = JSON.parse(prompt.slice(prompt.indexOf('[')));
           return rows.map((r: any) =>
             r.file.includes('africa')
-              ? { id: r.id, artist: 'Toto', title: 'Africa', film: null, confidence: 'high' }
+              ? { id: r.id, artist: 'Toto', title: 'Africa', confidence: 'high' }
               : r.file.includes('heart')
-                ? { id: r.id, artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic', confidence: 'high' }
-                : { id: r.id, artist: 'Ukjent', title: 'Gjetning', film: null, confidence: 'low' },
+                ? { id: r.id, artist: 'Céline Dion', title: 'My Heart Will Go On', confidence: 'high' }
+                : { id: r.id, artist: 'Ukjent', title: 'Gjetning', confidence: 'low' },
           );
         },
       };
@@ -296,7 +262,8 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     const lib = await page.evaluate(() => JSON.parse(localStorage.getItem('md.library')!));
     const byFile = (f: string) => lib.find((t: any) => t.fileName.includes(f));
     expect(byFile('africa')).toMatchObject({ artist: 'Toto', title: 'Africa' });
-    expect(byFile('heart')).toMatchObject({ artist: 'Céline Dion', title: 'My Heart Will Go On', film: 'Titanic' });
+    expect(byFile('heart')).toMatchObject({ artist: 'Céline Dion', title: 'My Heart Will Go On' });
+    expect(byFile('heart').film).toBeUndefined();
     expect(byFile('mystery').artist).not.toBe('Ukjent');
   });
 });

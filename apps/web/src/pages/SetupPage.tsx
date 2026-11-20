@@ -34,8 +34,8 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
   const playable = playableTracks(tracks);
   const categories = allCategories(tracks);
   const selectedCats = setup.categories.filter((c) => categories.some((x) => x.name === c));
-  const quiz = setup.quiz ?? 'music';
-  const base = quiz === 'movies' ? playable.filter((t) => !!t.film?.trim()) : playable;
+  const quiz = 'music' as const; // Movies mode was removed at the owner's request
+  const base = playable;
   const pool = selectedCats.length ? base.filter((t) => t.categories.some((c) => selectedCats.includes(c))) : base;
   const missingLocal = tracks.filter((t) => t.source === 'local' && !t.available).length;
 
@@ -133,22 +133,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             )}
           </Card>
 
-          <Card title="2 · Quiztype og spillmodus">
-            <Segmented
-              label="Quiztype"
-              value={quiz}
-              onChange={(q) => setup.update(q === 'movies' && setup.targetPoints === 10 ? { quiz: q, targetPoints: 5 } : q === 'music' && setup.targetPoints === 5 ? { quiz: q, targetPoints: 10 } : { quiz: q })}
-              options={[
-                { value: 'music', label: '🎵 Musikk', hint: 'Gjett artist og låttittel (1 + 1 poeng)' },
-                { value: 'movies', label: '🎬 Movies', hint: `Gjett filmen låten er fra (1 poeng) · ${playable.filter((t) => !!t.film?.trim()).length} filmlåter` },
-              ]}
-            />
-            {quiz === 'movies' && (
-              <p className="mt-2 text-sm text-mute">
-                Det spilles bare låter som har en film registrert. Svaret er filmens navn – artist og låttittel gir ikke poeng. Legg inn film under «Mer» på hver låt, eller bruk «Kvalitetssikre med Claude» i musikkbiblioteket.
-              </p>
-            )}
-            <div className="mt-4" />
+          <Card title="2 · Spillmodus">
             <Segmented
               label="Spillmodus"
               value={setup.mode}
@@ -222,13 +207,12 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
           <Card title="Start quizen" className="border-accent/40 lg:sticky lg:top-6">
             <div className="mb-4 flex flex-wrap gap-2">
               <Pill tone={pool.length ? 'good' : 'bad'}>{pool.length} låter i spill</Pill>
-              <Pill>{quiz === 'movies' ? '🎬 Movies' : '🎵 Musikk'}</Pill>
               <Pill>{setup.mode === 'volley' ? 'Volleyball (3 sett)' : 'Enkeltspill'}</Pill>
               <Pill>{voiceOn ? 'Stemme + buzzer' : 'Buzzer'}</Pill>
             </div>
             {pool.length === 0 && (
               <p className="mb-3 text-sm text-gold">
-                {quiz === 'movies' ? 'Ingen låter har film registrert ennå. Legg inn film på låtene, eller bruk demomusikk.' : 'Legg til musikk først – for eksempel «Bruk demomusikk».'}
+                Legg til musikk først – for eksempel «Bruk demomusikk».
               </p>
             )}
             {missingLocal > 0 && <p className="mb-3 text-sm text-gold">{missingLocal} låter må velges på nytt fra PC-en før de kan spilles.</p>}
@@ -291,9 +275,9 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                   <ol className="list-decimal space-y-1 pl-5 text-mute">
                     <li>Når låten spiller: rop navnet ditt («{players[0]?.name}!» eller «{players[1]?.name}!»).</li>
                     <li>Si svaret høyt: «Artisten er …, og låten heter …» (eller «Låt av artist»).</li>
-                    <li>Svaret fylles ut på skjermen og sendes automatisk etter 3 sekunder. Trykk «Rett opp» hvis det ble feil.</li>
+                    <li>Svaret sendes automatisk når du har vært stille i 1,5 sekunder. Feil poeng kan rettes etterpå med «Rett poeng».</li>
                   </ol>
-                  <Toggle id="auto-speech-sa" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Etter 3 sekunder – kan avbrytes og rettes" />
+                  <Toggle id="auto-speech-sa" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i 1,5 sekunder" />
                   <p className="text-mute">
                     Første gang spør nettleseren om lov til å bruke mikrofonen. Lyden gjøres om til tekst av Anthropics taletjeneste; siden får bare ordene, aldri lyden. Buzzerne virker alltid i tillegg.
                   </p>
@@ -320,7 +304,7 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             />
             {settings.answerMethod === 'voice' && (
               <div className="mt-3 space-y-1">
-                <Toggle id="auto-speech" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Etter 3 sekunder – kan avbrytes og rettes" />
+                <Toggle id="auto-speech" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i 1,5 sekunder" />
                 <label className="flex items-center justify-between gap-3 py-2">
                   <span className="font-medium">Språk for talegjenkjenning</span>
                   <select value={settings.speechLang} onChange={(e) => settings.set('speechLang', e.target.value)} className="rounded-lg border border-line bg-bg px-3 py-2">

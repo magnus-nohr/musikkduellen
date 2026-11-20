@@ -33,7 +33,7 @@ export function PlayerPanel({ player, side, points, target, setsWon, setsToWin, 
   return (
     <section
       aria-label={`${player.name}: ${points} poeng${mode === 'volley' ? `, ${setsWon} sett` : ''}`}
-      className={`relative flex flex-col items-center justify-between gap-4 rounded-[2rem] border-2 p-5 sm:p-8 transition-all duration-500 ${
+      className={`relative flex h-full flex-col items-center justify-between gap-4 rounded-[2rem] border-2 p-5 transition-all duration-500 sm:p-8 lg:gap-[clamp(0.25rem,1.5vh,1rem)] lg:p-[clamp(0.75rem,3vh,2rem)] ${
         status === 'answering' ? 'scale-[1.02] animate-glow' : ''
       }`}
       style={{
@@ -52,7 +52,7 @@ export function PlayerPanel({ player, side, points, target, setsWon, setsToWin, 
         )}
       </div>
 
-      <div className="tabular text-[min(26vw,12rem)] font-black leading-none sm:text-[min(16vw,14rem)]" data-testid={`points-${player.id}`} aria-live="polite">
+      <div className="tabular text-[min(26vw,12rem)] font-black leading-none sm:text-[min(16vw,14rem,24vh)]" data-testid={`points-${player.id}`} aria-live="polite">
         {points}
       </div>
 
@@ -83,7 +83,7 @@ export function PlayerPanel({ player, side, points, target, setsWon, setsToWin, 
           disabled={!canBuzz}
           data-testid={`buzz-${player.id}`}
           aria-label={`Buzzer for ${player.name}${keyHint ? ` (tast ${keyHint.toUpperCase()})` : ''}`}
-          className="mt-2 flex h-24 w-full cursor-pointer items-center justify-center gap-3 rounded-3xl text-2xl font-black text-bg transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-25 sm:h-28 sm:text-3xl"
+          className="mt-2 flex h-24 w-full cursor-pointer items-center justify-center gap-3 rounded-3xl text-2xl font-black text-bg transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-25 sm:h-[clamp(3rem,11vh,7rem)] sm:text-3xl"
           style={{ background: color, boxShadow: canBuzz ? `0 12px 40px -10px ${color}` : 'none' }}
         >
           BUZZ!
