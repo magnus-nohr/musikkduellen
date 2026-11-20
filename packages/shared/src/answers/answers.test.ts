@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { judgeGuess, judgePart } from './matcher.js';
+import { normalizeArtist, normalizeTitle } from './normalize.js';
+import { parseUtterance } from './parseUtterance.js';
+import { confusableNames, detectName } from './nameDetect.js';
+import type { Player, TrackKey } from '../types.js';
+
+const key = (artist: string, title: string, extra: Partial<TrackKey> = {}): TrackKey => ({ id: 't', artist, title, ...extra });
+
+describe('normalisation', () => {
+  it('handles case, punctuation, whitespace and "The"', () => {
+    expect(normalizeArtist('  The   Beatles! ')).toBe('beatles');
+    expect(normalizeArtist('beatles')).toBe('beatles');
+    expect(normalizeTitle("Don't Stop Me Now")).toBe('dont stop me now');
+    expect(normalizeTitle('Hey Jude - Remastered 2015')).toBe('hey jude');
+    expect(normalizeTitle('Bad Romance (Radio Edit)')).toBe('bad romance');
+    expect(normalizeArtist('Simon & Garfunkel')).toBe(normalizeArtist('Simon and Garfunkel'));
+    expect(normalizeArtist('Simon og Garfunkel')).toBe(normalizeArtist('Simon & Garfunkel'));
+    expect(normalizeArtist('Åge Aleksandersen')).toBe(normalizeArtist('åge aleksandersen'));
+  });
+});
+
+describe('judgePart', () => {
+  it('accepts Beatles for The Beatles', () => {
+    expect(judgePart('Beatles', key('The Beatles', 'Help!'), 'artist').verdict).toBe('correct');
+  });
+  it('accepts punctuation / casing differences in titles', () => {
+    expect(judgePart('help', key('The Beatles', 'Help!'), 'title').verdict).toBe('correct');
+    expect(judgePart('dont stop me now', key('Queen', "Don't Stop Me Now"), 'title').verdict).toBe('correct');
+  });
+  it('accepts aliases', () => {
+    const k = key('Prince', 'Purple Rain', { artistAliases: ['Prince and the Revolution'] });
+    expect(judgePart('Prince & The Revolution', k, 'artist').verdict).toBe('correct');
+  });
+  it('accepts space-insensitive and single typo on longer names', () => {
+    expect(judgePart('AC DC', key('AC/DC', 'Thunderstruck'), 'artist').verdict).toBe('correct');
+    expect(judgePart('Metalica', key('Metallica', 'One'), 'artist').verdict).toBe('correct');
+  });
+  it('does not confuse numbers or short different names', () => {
+    expect(judgePart('U3', key('U2', 'One'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Two', key('U2', 'One'), 'title').verdict).toBe('incorrect');
+    expect(judgePart('Abba', key('Aha', 'Take On Me'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Coldplay', key('U2', 'One'), 'artist').verdict).toBe('incorrect');
+    expect(judgePart('Heroes', key('David Bowie', 'Heroin'), 'title').verdict).not.toBe('correct');
+  });
+  it('surname only is uncertain, not correct', () => {
+    expect(judgePart('Bowie', key('David Bowie', 'Heroes'), 'artist').verdict).toBe('uncertain');
+  });
+  it('empty guess is empty', () => {
+    expect(judgePart('   ', key('U2', 'One'), 'artist').verdict).toBe('empty');
+  });
+  it('a-ha with or without hyphen', () => {
+    expect(judgePart('aha', key('a-ha', 'Take On Me'), 'artist').verdict).toBe('correct');
+    expect(judgePart('A ha', key('a-ha', 'Take On Me'), 'artist').verdict).toBe('correct');
+  });
+});
+
+describe('judgeGuess with transcript fallback', () => {
+  it('marks a part uncertain when the transcript contains the answer but parsing missed it', () => {
+    const v = judgeGuess({ artist: '', title: '', transcript: 'jeg tror det er david bowie heroes' }, key('David Bowie', 'Heroes'), ['artist', 'title']);
+    expect(v).toEqual({ artist: 'uncertain', title: 'uncertain' });
+  });
+  it('does not match sub-words', () => {
+    const v = judgeGuess({ artist: '', title: '', transcript: 'someone like you' }, key('U2', 'One'), ['title']);
+    expect(v.title).toBe('empty');
+  });
+  it('only judges requested parts', () => {
+    expect(judgeGuess({ artist: 'U2', title: 'One' }, key('U2', 'One'), ['title'])).toEqual({ title: 'correct' });
+  });
+});
+
+describe('parseUtterance', () => {
+  it('Norwegian: artist first', () => {
+    expect(parseUtterance('Artisten er David Bowie, og låten heter Heroes')).toMatchObject({ artist: 'David Bowie', title: 'Heroes', confidence: 'high' });
+  });
+  it('Norwegian: title first', () => {
+    expect(parseUtterance('Låten heter One og artisten er U2')).toMatchObject({ artist: 'U2', title: 'One' });
+  });
+  it('"<title> av <artist>"', () => {
+    expect(parseUtterance('Heroes av David Bowie')).toMatchObject({ artist: 'David Bowie', title: 'Heroes', confidence: 'medium' });
+  });
+  it('English phrasing', () => {
+    expect(parseUtterance('the artist is Queen and the song is Bohemian Rhapsody')).toMatchObject({ artist: 'Queen', title: 'Bohemian Rhapsody' });
+  });
+  it('single part only', () => {
+    expect(parseUtterance('artisten er U2')).toMatchObject({ artist: 'U2', title: '' });
+    expect(parseUtterance('sangen heter Yellow')).toMatchObject({ artist: '', title: 'Yellow' });
+  });
+  it('dash separated', () => {
+    expect(parseUtterance('Queen - Bohemian Rhapsody')).toMatchObject({ artist: 'Queen', title: 'Bohemian Rhapsody', confidence: 'low' });
+  });
+  it('fillers are stripped', () => {
+    expect(parseUtterance('eh, artisten er Abba og låta heter Waterloo')).toMatchObject({ artist: 'Abba', title: 'Waterloo' });
+  });
+  it('unparseable text is kept', () => {
+    expect(parseUtterance('ingen anelse')).toMatchObject({ confidence: 'none', unparsed: 'ingen anelse' });
+  });
+});
+
+describe('detectName (spoken name, not voice identity)', () => {
+  const players: Player[] = [
+    { id: 'p1', name: 'Magnus', wakePhrases: ['Magnus svarer'] },
+    { id: 'p2', name: 'Robert', wakePhrases: [] },
+  ];
+  it('detects a shouted name', () => {
+    expect(detectName('Robert!', players)?.playerId).toBe('p2');
+    expect(detectName('magnus', players)?.playerId).toBe('p1');
+  });
+  it('earliest name wins when both are said', () => {
+    expect(detectName('Robert nei Magnus', players)?.playerId).toBe('p2');
+  });
+  it('tolerates a one-letter recognition error on longer names', () => {
+    expect(detectName('Magnes', players)?.playerId).toBe('p1');
+  });
+  it('ignores unrelated speech', () => {
+    expect(detectName('for en fin låt', players)).toBeNull();
+  });
+  it('supports wake phrases', () => {
+    expect(detectName('magnus svarer', players)?.playerId).toBe('p1');
+  });
+  it('warns about confusable names', () => {
+    expect(confusableNames([{ id: 'p1', name: 'Jon', wakePhrases: [] }, { id: 'p2', name: 'Jan', wakePhrases: [] }])).toHaveLength(1);
+    expect(confusableNames(players)).toHaveLength(0);
+  });
+});
