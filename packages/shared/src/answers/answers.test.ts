@@ -73,6 +73,8 @@ describe('judgeGuess uses the answer key to sort out what was said', () => {
     });
     const d = judgeGuessDetailed({ artist: 'Bohemian Rhapsody', title: 'Queen' }, key('Queen', 'Bohemian Rhapsody'), ['artist', 'title']);
     expect(d.interpreted).toEqual({ artist: 'Queen', title: 'Bohemian Rhapsody' });
+    const spoken = judgeGuessDetailed({ artist: '', title: '', transcript: 'Sommer på Hvaler, Bølgeblikk!' }, key('Bølgeblikk', 'Sommer på Hvaler'), ['artist', 'title']);
+    expect(spoken.interpreted).toEqual({ artist: 'Bølgeblikk', title: 'Sommer på Hvaler' });
   });
   it('accepts roughly 70–80 % correct answers (lenient)', () => {
     const k = (a: string, t: string) => key(a, t);

@@ -157,7 +157,12 @@ export function judgePart(guessRaw: string, key: TrackKey, part: AnswerPart, opt
 
 /** Word windows of a spoken sentence, used to find the artist/title wherever they were said. */
 function windows(text: string, maxLen: number): string[] {
-  const words = basicNormalize(text).split(' ').filter(Boolean);
+  // Keep the original words (casing, æ/ø/å) so the interpretation shown to players reads naturally;
+  // judging normalises each window anyway.
+  const words = text
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter((w) => basicNormalize(w));
   const out: string[] = [];
   for (let n = 1; n <= Math.min(maxLen, words.length); n++) {
     for (let i = 0; i + n <= words.length; i++) out.push(words.slice(i, i + n).join(' '));

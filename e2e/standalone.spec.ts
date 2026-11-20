@@ -184,7 +184,7 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.evaluate((t) => (window as any).__dictation.final(`${t.title} ${t.artist}`), a);
     await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('points-p2')).toHaveText('2');
-    await expect(page.getByTestId('interpretations')).toContainText(`artist «${a.artist.toLowerCase()}» ✓`);
+    await expect(page.getByTestId('interpretations')).toContainText(`artist «${a.artist}» ✓`);
 
     // Nearly right: one letter missing from the title, artist said last with «av»
     await page.getByTestId('next-track').click();
