@@ -15,6 +15,8 @@ export interface Settings {
   voiceDefaultApplied: boolean;
   /** Auto-submit spoken answers after a short countdown (can be cancelled). */
   autoSubmitSpeech: boolean;
+  /** Seconds of silence before a spoken answer counts as finished. */
+  silenceSeconds: number;
   /** Automatically reveal after the track ended with no answers / advance after reveal. */
   autoAdvance: boolean;
   autoAdvanceSeconds: number;
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   answerMethod: 'buzzer',
   voiceDefaultApplied: false,
   autoSubmitSpeech: true,
+  silenceSeconds: 2.5,
   autoAdvance: true,
   autoAdvanceSeconds: 8,
   randomStart: false,

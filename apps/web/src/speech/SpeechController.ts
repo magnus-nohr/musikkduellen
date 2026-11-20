@@ -36,6 +36,8 @@ export interface SpeechControllerOptions {
   keepListening?: boolean;
   /** Extra settle time when the answer so far looks incomplete (only artist or only title heard). Default settleMs * 2. */
   incompleteSettleMs?: number;
+  /** An answer never finishes earlier than this after the player got the floor (default 0). */
+  minAnswerMs?: number;
   /** Clock (for tests). */
   now?: () => number;
 }
@@ -94,6 +96,7 @@ export class SpeechController {
   private readonly autoStart: boolean;
   private readonly keepListening: boolean;
   private readonly incompleteSettleMs: number;
+  private readonly minAnswerMs: number;
   /** How many parts the current answer should contain (2 = artist + title, 1 = one part left / film). */
   private expectParts = 2;
   private readonly now: () => number;
@@ -109,6 +112,7 @@ export class SpeechController {
     this.autoStart = opts?.autoStart ?? true;
     this.keepListening = opts?.keepListening ?? false;
     this.incompleteSettleMs = opts?.incompleteSettleMs ?? this.settleMs * 2;
+    this.minAnswerMs = opts?.minAnswerMs ?? 0;
     this.now = opts?.now ?? (() => Date.now());
     this.unsub = provider.onResult((r) => this.handle(r));
   }
@@ -281,6 +285,8 @@ export class SpeechController {
       const incomplete = p.confidence === 'none' ? words < 3 : !p.artist || !p.title;
       if (incomplete) wait = Math.max(wait, this.incompleteSettleMs);
     }
+    // Owner's rule: the answer window is at least `minAnswerMs` from the moment the player got the floor.
+    wait = Math.max(wait, this.minAnswerMs - (this.now() - this.armedAt));
     this.settleTimer = setTimeout(() => {
       this.settleTimer = null;
       if (this._mode !== 'answer' || this.token !== token) return;

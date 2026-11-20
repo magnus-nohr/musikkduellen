@@ -1,3 +1,4 @@
+import { SilencePicker } from '../components/SilencePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { confusableNames, type Player, type PublicRoomState } from '@musikkduellen/shared';
 import { act, call, useRoom, STANDALONE } from '../net/client';
@@ -275,9 +276,10 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
                   <ol className="list-decimal space-y-1 pl-5 text-mute">
                     <li>Når låten spiller: rop navnet ditt («{players[0]?.name}!» eller «{players[1]?.name}!»).</li>
                     <li>Si svaret høyt: «Artisten er …, og låten heter …» (eller «Låt av artist»).</li>
-                    <li>Svaret sendes automatisk når du har vært stille i 1,5 sekunder. Feil poeng kan rettes etterpå med «Rett poeng».</li>
+                    <li>Svaret sendes automatisk når du har vært stille en liten stund (betenkningstid, se under). Feil poeng kan rettes etterpå med «Rett poeng».</li>
                   </ol>
-                  <Toggle id="auto-speech-sa" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i 1,5 sekunder" />
+                  <Toggle id="auto-speech-sa" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i den valgte betenkningstiden" />
+                  <SilencePicker />
                   <p className="text-mute">
                     Første gang spør nettleseren om lov til å bruke mikrofonen. Lyden gjøres om til tekst av Anthropics taletjeneste; siden får bare ordene, aldri lyden. Buzzerne virker alltid i tillegg.
                   </p>
@@ -304,7 +306,8 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             />
             {settings.answerMethod === 'voice' && (
               <div className="mt-3 space-y-1">
-                <Toggle id="auto-speech" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i 1,5 sekunder" />
+                <Toggle id="auto-speech" checked={settings.autoSubmitSpeech} onChange={(v) => settings.set('autoSubmitSpeech', v)} label="Send muntlige svar automatisk" hint="Når du har vært stille i den valgte betenkningstiden" />
+                  <SilencePicker />
                 <label className="flex items-center justify-between gap-3 py-2">
                   <span className="font-medium">Språk for talegjenkjenning</span>
                   <select value={settings.speechLang} onChange={(e) => settings.set('speechLang', e.target.value)} className="rounded-lg border border-line bg-bg px-3 py-2">

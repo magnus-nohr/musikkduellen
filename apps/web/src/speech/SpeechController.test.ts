@@ -233,3 +233,41 @@ describe('SpeechController – pause between artist and title (keepListening)', 
     expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SpeechController – minimum answer window', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('never finishes earlier than minAnswerMs after the player got the floor', () => {
+    const provider = new MockSpeechProvider();
+    const events = { onName: vi.fn(), onAnswerDraft: vi.fn(), onAnswerFinal: vi.fn() };
+    const ctl = new SpeechController(provider, events, { settleMs: 1000, incompleteSettleMs: 1000, minAnswerMs: 3000, keepListening: true, now: () => Date.now() });
+    ctl.setPlayers(players);
+    ctl.armAnswer('r1', 'r', 2);
+    provider.emit('U2 One', true); // quick, complete answer right away
+    vi.advanceTimersByTime(1500);
+    expect(events.onAnswerFinal).not.toHaveBeenCalled(); // silence passed, but not 3 s since the floor
+    vi.advanceTimersByTime(1600);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
+  });
+
+  it('a slow answer still ends one silence period after the last word', () => {
+    const provider = new MockSpeechProvider();
+    const events = { onName: vi.fn(), onAnswerDraft: vi.fn(), onAnswerFinal: vi.fn() };
+    const ctl = new SpeechController(provider, events, { settleMs: 1000, incompleteSettleMs: 1000, minAnswerMs: 3000, keepListening: true, now: () => Date.now() });
+    ctl.setPlayers(players);
+    ctl.armAnswer('r1', 'r', 2);
+    vi.advanceTimersByTime(2500);
+    provider.emit('U2', true);
+    vi.advanceTimersByTime(900);
+    provider.emit('One', true);
+    vi.advanceTimersByTime(900);
+    expect(events.onAnswerFinal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(events.onAnswerFinal).toHaveBeenCalledTimes(1);
+    expect(events.onAnswerFinal.mock.calls[0]![0].transcript).toBe('U2 One');
+  });
+});

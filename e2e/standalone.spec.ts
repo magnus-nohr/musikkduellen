@@ -198,7 +198,7 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await expect(page.getByTestId('points-p1')).toHaveText('2');
   });
 
-  test('kort pause (under 1,5 s) mellom artist og tittel: begge deler kommer med, og svaret sendes straks etter', async ({ page }) => {
+  test('pause mellom artist og tittel innenfor betenkningstiden: begge deler kommer med', async ({ page }) => {
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
     await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
     await installDictationMock(page);
@@ -218,12 +218,12 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.evaluate(() => (window as any).__dictation.partial('Robert'));
     await expect(page.getByTestId('answer-panel')).toBeVisible();
     await page.evaluate((t) => (window as any).__dictation.final(`artisten er ${t.artist}`), a);
-    await page.waitForTimeout(1000); // a short pause before the title (< 1.5 s silence limit)
+    await page.waitForTimeout(2000); // a pause before the title (< 2.5 s default betenkningstid)
     await expect(page.getByTestId('answer-panel')).toBeVisible(); // still listening, not submitted
     await page.evaluate((t) => (window as any).__dictation.final(`og låten heter ${t.title}`), a);
     const t0 = Date.now();
     await expect(page.getByTestId('reveal-panel')).toBeVisible({ timeout: 12_000 });
-    expect(Date.now() - t0).toBeLessThan(3000); // sent ~1.5 s after the last word
+    expect(Date.now() - t0).toBeLessThan(4000); // sent ~2.5 s (default betenkningstid) after the last word
     await expect(page.getByTestId('points-p2')).toHaveText('2');
   });
 
@@ -265,5 +265,26 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     expect(byFile('heart')).toMatchObject({ artist: 'Céline Dion', title: 'My Heart Will Go On' });
     expect(byFile('heart').film).toBeUndefined();
     expect(byFile('mystery').artist).not.toBe('Ukjent');
+  });
+
+  test('ingen falsk «lydfilene finnes ikke»-melding når gamle låter ikke er valgt på nytt', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, voiceDefaultApplied: true }));
+      // A track from an earlier session whose file has not been selected again in this tab
+      localStorage.setItem('md.library', JSON.stringify([{ id: 'local-old', source: 'local', artist: 'Gammel', title: 'Låt', artistAliases: [], titleAliases: [], categories: [], fileName: 'Gamle/låt.mp3', needsReview: false }]));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('add-demo').click();
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('music-status')).toContainText('Låten spilles');
+    await expect(page.getByText('Lydfilene finnes ikke lenger')).toHaveCount(0);
+    // Betenkningstid can be changed during the match from the menu
+    await page.getByTestId('menu').click();
+    await page.getByTestId('silence-picker').getByRole('radio', { name: '3,5 s' }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('md.settings')!).silenceSeconds)).toBe(3.5);
   });
 });

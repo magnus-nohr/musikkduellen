@@ -1,3 +1,4 @@
+import { SilencePicker } from '../components/SilencePicker';
 import { useEffect, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
 import { eligibleBuzzers } from '@musikkduellen/shared';
@@ -82,7 +83,13 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
   const settings = useSettings();
   const message = useUi((s) => s.message);
   const connection = useRoom((s) => s.connection);
-  const missingTracks = useLibrary((s) => s.tracks.some((t) => t.source === 'local' && !t.available));
+  // Only warn when the track that should play now is missing here (older saved tracks that were not
+  // re-selected don't matter – they are simply not used).
+  const currentTrackId = state.match?.round?.trackId;
+  const missingTracks = useLibrary((s) => {
+    const t = s.tracks.find((x) => x.id === currentTrackId);
+    return !!t && t.source === 'local' && !t.available;
+  });
   const [menu, setMenu] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const match = state.match!;
@@ -197,6 +204,9 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
             <Button size="sm" onClick={() => settings.set('sfx', !settings.sfx)}>{settings.sfx ? '🔔 Lydeffekter på' : '🔕 Lydeffekter av'}</Button>
             <Button size="sm" onClick={() => settings.set('autoAdvance', !settings.autoAdvance)}>{settings.autoAdvance ? '⏩ Auto-videre på' : '⏸ Auto-videre av'}</Button>
             <Button size="sm" variant="danger" onClick={onSetup} data-testid="end-match">Avslutt kampen</Button>
+          </div>
+          <div className="w-full">
+            <SilencePicker compact />
           </div>
         </div>
       )}

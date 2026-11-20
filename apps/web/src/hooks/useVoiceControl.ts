@@ -18,8 +18,11 @@ export function filmFromSpeech(t: string): string {
     .trim();
 }
 
-/** The answer is complete after this much silence (owner's choice after play-testing: 1.5 s). */
-export const SILENCE_MS = 1500;
+/** Choices for «Betenkningstid»: seconds of silence before a spoken answer is sent (default 2.5 s). */
+export const SILENCE_CHOICES = [1.5, 2.5, 3.5, 5] as const;
+
+/** A spoken answer is never cut off earlier than 3 s after the player got the floor (owner's rule). */
+export const MIN_ANSWER_MS = 3000;
 
 export interface VoiceStatus {
   enabled: boolean;
@@ -43,6 +46,7 @@ export interface VoiceStatus {
 export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
   const enabled = useSettings((s) => s.answerMethod === 'voice');
   const lang = useSettings((s) => s.speechLang);
+  const silenceMs = Math.round((useSettings((s) => s.silenceSeconds) || 2.5) * 1000);
   const [status, setStatus] = useState<SpeechStatus>('idle');
   const [message, setMessage] = useState<string | undefined>();
   const [heard, setHeard] = useState('');
@@ -115,7 +119,8 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
         },
         // Platform dictation delivers settled phrases a bit later than the Web Speech API: wait longer.
         // Keep listening until the answer is actually sent, so a pause between artist and title is fine.
-        { autoStart: !raw.requiresGesture, settleMs: SILENCE_MS, incompleteSettleMs: SILENCE_MS, keepListening: true },
+        // Silence before the answer counts as finished; one extra second when only one part was heard so far.
+        { autoStart: !raw.requiresGesture, settleMs: silenceMs, incompleteSettleMs: silenceMs + 1000, minAnswerMs: MIN_ANSWER_MS, keepListening: true },
       );
       ctrl.current = c;
       setReadyTick((n) => n + 1);
@@ -132,7 +137,7 @@ export function useVoiceControl(state: PublicRoomState | null): VoiceStatus {
       ctrl.current = null;
       setMode('off');
     };
-  }, [enabled, lang]);
+  }, [enabled, lang, silenceMs]);
 
   const match = state?.match ?? null;
   const round = match?.round ?? null;
