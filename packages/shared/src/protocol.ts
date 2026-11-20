@@ -3,7 +3,7 @@
  * All client→server payloads are validated with these zod schemas on the server.
  */
 import { z } from 'zod';
-import type { GameEvent, MatchState, PlayerId, RoundState } from './types.js';
+import type { GameEvent, GameMode, MatchState, Player, PlayerId, RoundState } from './types.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
@@ -101,6 +101,10 @@ export interface PublicRoomState {
   libraryExhausted: boolean;
   /** Last server-side problem the host should know about (e.g. empty pool). */
   notice: string | null;
+  /** Configured players and settings (used by phones before a match starts). */
+  players: Player[];
+  mode: GameMode;
+  targetPoints: number;
 }
 
 export interface ServerToClientEvents {

@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #07070f;
+  --color-panel: #12121f;
+  --color-panel2: #1a1a2e;
+  --color-line: #2a2a44;
+  --color-ink: #f4f4fb;
+  --color-mute: #a3a3c2;
+  --color-p1: #22d3ee;
+  --color-p1-deep: #0e7490;
+  --color-p2: #fb7185;
+  --color-p2-deep: #be123c;
+  --color-accent: #a78bfa;
+  --color-good: #4ade80;
+  --color-bad: #f87171;
+  --color-gold: #fbbf24;
+  --font-display: "Inter Tight", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --animate-pop: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-banner: banner 2.4s ease-out both;
+  --animate-glow: glow 1.4s ease-in-out infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-shake: shake 0.5s ease-in-out both;
+}
+
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes banner {
+  0% { transform: translateY(20px) scale(0.85); opacity: 0; }
+  12% { transform: translateY(0) scale(1.04); opacity: 1; }
+  20% { transform: scale(1); }
+  82% { opacity: 1; }
+  100% { transform: translateY(-12px); opacity: 0; }
+}
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 0 var(--glow, #fff3), 0 0 40px 4px var(--glow, #fff3); }
+  50% { box-shadow: 0 0 0 6px var(--glow, #fff2), 0 0 90px 18px var(--glow, #fff4); }
+}
+@keyframes float {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(20px, -30px); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.no-anim *, .no-anim *::before, .no-anim *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}

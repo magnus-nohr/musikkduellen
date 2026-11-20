@@ -1,0 +1,94 @@
+import { useEffect } from 'react';
+import type { PublicMatchState } from '@musikkduellen/shared';
+import { openParts } from '@musikkduellen/shared';
+import { act } from '../net/client';
+import { useSettings } from '../store/settings';
+import { useDraft } from '../store/ui';
+import { useCountdown } from '../hooks/useCountdown';
+import { Button, TextInput } from './ui';
+import type { VoiceStatus } from '../hooks/useVoiceControl';
+
+/**
+ * Shown on the main screen while a player has the floor. The player answers by voice
+ * (in supported browsers) or by typing – and can always see and correct what the system heard.
+ */
+export function AnswerPanel({ match, voice }: { match: PublicMatchState; voice: VoiceStatus }) {
+  const round = match.round!;
+  const responder = match.players.find((p) => p.id === round.responder)!;
+  const parts = openParts(round);
+  const draft = useDraft((s) => s.draft);
+  const autoSubmit = useSettings((s) => s.autoSubmitSpeech);
+  const token = `${round.id}:${responder.id}`;
+  const color = responder.id === 'p2' ? 'var(--color-p2)' : 'var(--color-p1)';
+
+  useEffect(() => {
+    if (useDraft.getState().draft?.token !== token) useDraft.getState().reset(token, responder.id);
+  }, [token, responder.id]);
+
+  const submit = () => {
+    const d = useDraft.getState().draft;
+    void act('game:answer', {
+      roundId: round.id,
+      playerId: responder.id,
+      artist: parts.includes('artist') ? (d?.artist ?? '').trim() : '',
+      title: parts.includes('title') ? (d?.title ?? '').trim() : '',
+      transcript: d?.transcript || undefined,
+      source: d?.transcript && !d.edited ? 'speech' : 'typed',
+    });
+  };
+
+  const unclear = !!draft?.finalAt && (draft.parseConfidence === 'none' || draft.confidence < 0.45);
+  const autoKey = draft?.finalAt && !draft.edited && !unclear && autoSubmit ? `${token}:${draft.finalAt}` : null;
+  const left = useCountdown(autoKey, 3, !!autoKey, submit);
+
+  const edit = (field: 'artist' | 'title') => (v: string) => useDraft.getState().patch({ [field]: v, edited: true });
+
+  return (
+    <div className="w-full max-w-2xl animate-pop rounded-[2rem] border-2 bg-panel/95 p-6 shadow-2xl backdrop-blur sm:p-8" style={{ borderColor: color }} data-testid="answer-panel">
+      <p className="text-center text-sm font-bold uppercase tracking-[0.3em] text-mute">Svarrett</p>
+      <h2 className="mb-1 text-center text-4xl font-black sm:text-5xl" style={{ color }}>
+        {responder.name.toUpperCase()} SVARER!
+      </h2>
+      <p className="mb-5 text-center text-mute">
+        {parts.length === 2 ? 'Artist og låttittel – ett poeng for hver.' : parts[0] === 'artist' ? 'Bare artisten gjenstår.' : 'Bare låttittelen gjenstår.'}
+      </p>
+
+      {voice.enabled && (
+        <div className="mb-4 rounded-2xl bg-bg/70 p-4 text-center" aria-live="polite">
+          <p className="font-semibold">
+            {voice.mode === 'answer' && voice.status === 'listening' ? '🎙️ Lytter … si for eksempel «Artisten er …, og låten heter …»' : '🎙️ Mikrofonen er ikke aktiv – skriv svaret'}
+          </p>
+          {draft?.transcript && (
+            <p className="mt-2 text-lg">
+              Jeg hørte: <q className="italic text-gold">{draft.transcript}</q>
+            </p>
+          )}
+          {unclear && <p className="mt-2 text-bad">Uklar talegjenkjenning – sjekk feltene, rett opp og trykk «Send svar».</p>}
+        </div>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {parts.includes('artist') && (
+          <TextInput id="answer-artist" label="Artist / gruppe" value={draft?.artist ?? ''} onChange={edit('artist')} onEnter={submit} autoFocus={!voice.enabled} placeholder="f.eks. U2" />
+        )}
+        {parts.includes('title') && (
+          <TextInput id="answer-title" label="Låttittel" value={draft?.title ?? ''} onChange={edit('title')} onEnter={submit} autoFocus={!voice.enabled && !parts.includes('artist')} placeholder="f.eks. One" />
+        )}
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <Button variant={responder.id === 'p2' ? 'p2' : 'p1'} size="lg" onClick={submit} data-testid="submit-answer">
+          {left !== null ? `Sender om ${left} …` : 'Send svar'}
+        </Button>
+        {left !== null && (
+          <Button size="lg" onClick={() => useDraft.getState().patch({ edited: true })}>
+            Rett opp
+          </Button>
+        )}
+        <Button variant="subtle" size="lg" onClick={() => void act('game:pass', { roundId: round.id, playerId: responder.id })} data-testid="pass-answer">
+          Stå over
+        </Button>
+      </div>
+    </div>
+  );
+}

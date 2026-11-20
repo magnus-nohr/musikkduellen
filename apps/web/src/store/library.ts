@@ -1,0 +1,229 @@
+import { create } from 'zustand';
+import type { TrackKey } from '@musikkduellen/shared';
+import { DEMO_TRACKS, demoTrackUrl } from '../music/demoTracks';
+import { checkAudioFile, decadeCategory, fileFingerprint, genreCategory, readTrackMetadata } from '../music/metadata';
+import type { MusicSource, SourceKind } from '../music/sources';
+import { load, save } from '../lib/storage';
+
+export interface LibTrack {
+  id: string;
+  source: SourceKind;
+  artist: string;
+  title: string;
+  artistAliases: string[];
+  titleAliases: string[];
+  categories: string[];
+  year?: number;
+  genre?: string;
+  fileName?: string;
+  durationSec?: number;
+  /** Whether a playable file/URL exists on this device right now. */
+  available: boolean;
+  /** Metadata incomplete → needs the user's attention before playing. */
+  needsReview: boolean;
+}
+
+interface ImportReport {
+  added: number;
+  updated: number;
+  rejected: Array<{ name: string; reason: string }>;
+}
+
+interface LibraryStore {
+  tracks: LibTrack[];
+  importing: boolean;
+  importProgress: { done: number; total: number } | null;
+  lastImport: ImportReport | null;
+  addDemo(): void;
+  removeDemo(): void;
+  importFiles(files: File[]): Promise<ImportReport>;
+  updateTrack(id: string, patch: Partial<Pick<LibTrack, 'artist' | 'title' | 'artistAliases' | 'titleAliases' | 'categories'>>): void;
+  removeTrack(id: string): void;
+  clearLocal(): void;
+}
+
+const LIB_KEY = 'md.library';
+const files = new Map<string, File>();
+const urls = new Map<string, string>();
+
+type Persisted = Omit<LibTrack, 'available'>;
+
+function persist(tracks: LibTrack[]) {
+  save(
+    LIB_KEY,
+    tracks.map(({ available: _a, ...t }) => t),
+  );
+}
+
+function initial(): LibTrack[] {
+  return load<Persisted[]>(LIB_KEY, []).map((t) => ({ ...t, available: t.source === 'demo' }));
+}
+
+function needsReview(t: Pick<LibTrack, 'artist' | 'title'>) {
+  return !t.artist.trim() || !t.title.trim();
+}
+
+export const useLibrary = create<LibraryStore>((set, get) => ({
+  tracks: initial(),
+  importing: false,
+  importProgress: null,
+  lastImport: null,
+
+  addDemo() {
+    const existing = new Set(get().tracks.map((t) => t.id));
+    const demo: LibTrack[] = DEMO_TRACKS.filter((d) => !existing.has(d.id)).map((d) => ({
+      id: d.id,
+      source: 'demo',
+      artist: d.artist,
+      title: d.title,
+      artistAliases: [],
+      titleAliases: [],
+      categories: d.categories,
+      durationSec: d.durationSec,
+      available: true,
+      needsReview: false,
+    }));
+    const tracks = [...get().tracks, ...demo];
+    set({ tracks });
+    persist(tracks);
+  },
+
+  removeDemo() {
+    const tracks = get().tracks.filter((t) => t.source !== 'demo');
+    set({ tracks });
+    persist(tracks);
+  },
+
+  async importFiles(list) {
+    const report: ImportReport = { added: 0, updated: 0, rejected: [] };
+    set({ importing: true, importProgress: { done: 0, total: list.length } });
+    const byId = new Map(get().tracks.map((t) => [t.id, t]));
+    let done = 0;
+    for (const file of list) {
+      const check = checkAudioFile(file);
+      if (!check.ok) {
+        report.rejected.push({ name: file.name, reason: check.reason });
+      } else {
+        const id = fileFingerprint(file);
+        files.set(id, file);
+        const old = urls.get(id);
+        if (old) {
+          URL.revokeObjectURL(old);
+          urls.delete(id);
+        }
+        const prev = byId.get(id);
+        if (prev) {
+          // Re-selected file: keep the user's edited metadata, just make it playable again.
+          byId.set(id, { ...prev, available: true });
+          report.updated++;
+        } else {
+          let meta: Awaited<ReturnType<typeof readTrackMetadata>> = {};
+          try {
+            meta = await readTrackMetadata(file);
+          } catch {
+            meta = {};
+          }
+          const categories = [decadeCategory(meta.year), genreCategory(meta.genre)].filter((c): c is string => !!c);
+          const t: LibTrack = {
+            id,
+            source: 'local',
+            artist: meta.artist?.trim() ?? '',
+            title: meta.title?.trim() ?? '',
+            artistAliases: [],
+            titleAliases: [],
+            categories,
+            year: meta.year,
+            genre: meta.genre,
+            fileName: file.name,
+            durationSec: meta.durationSec,
+            available: true,
+            needsReview: false,
+          };
+          t.needsReview = needsReview(t);
+          byId.set(id, t);
+          report.added++;
+        }
+      }
+      done++;
+      set({ importProgress: { done, total: list.length } });
+    }
+    const tracks = [...byId.values()];
+    set({ tracks, importing: false, importProgress: null, lastImport: report });
+    persist(tracks);
+    return report;
+  },
+
+  updateTrack(id, patch) {
+    const tracks = get().tracks.map((t) => {
+      if (t.id !== id) return t;
+      const next = { ...t, ...patch };
+      next.needsReview = needsReview(next);
+      return next;
+    });
+    set({ tracks });
+    persist(tracks);
+  },
+
+  removeTrack(id) {
+    files.delete(id);
+    const tracks = get().tracks.filter((t) => t.id !== id);
+    set({ tracks });
+    persist(tracks);
+  },
+
+  clearLocal() {
+    files.clear();
+    for (const u of urls.values()) URL.revokeObjectURL(u);
+    urls.clear();
+    const tracks = get().tracks.filter((t) => t.source !== 'local');
+    set({ tracks });
+    persist(tracks);
+  },
+}));
+
+/** Tracks that can actually be played on this device and have complete metadata. */
+export function playableTracks(tracks: LibTrack[]): LibTrack[] {
+  return tracks.filter((t) => t.available && !t.needsReview);
+}
+
+/** Answer keys for the server (the server is authoritative for judging). */
+export function toTrackKeys(tracks: LibTrack[]): TrackKey[] {
+  return playableTracks(tracks).map((t) => ({
+    id: t.id,
+    artist: t.artist,
+    title: t.title,
+    artistAliases: t.artistAliases.filter(Boolean),
+    titleAliases: t.titleAliases.filter(Boolean),
+    categories: t.categories,
+  }));
+}
+
+export function allCategories(tracks: LibTrack[]): Array<{ name: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const t of playableTracks(tracks)) for (const c of t.categories) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+}
+
+export const demoSource: MusicSource = {
+  kind: 'demo',
+  label: 'Demomusikk (originalt generert)',
+  resolveUrl: (id) => (DEMO_TRACKS.some((d) => d.id === id) ? demoTrackUrl(id) : null),
+};
+
+export const localSource: MusicSource = {
+  kind: 'local',
+  label: 'Egen musikksamling (filer på denne maskinen)',
+  resolveUrl(id) {
+    const cached = urls.get(id);
+    if (cached) return cached;
+    const f = files.get(id);
+    if (!f) return null;
+    const u = URL.createObjectURL(f);
+    urls.set(id, u);
+    return u;
+  },
+};
+
+export function resolveTrackUrl(id: string): string | null {
+  return demoSource.resolveUrl(id) ?? localSource.resolveUrl(id);
+}
