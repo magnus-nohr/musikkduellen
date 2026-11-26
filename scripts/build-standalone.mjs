@@ -30,3 +30,27 @@ const html = `<title>Musikkduellen</title>
 const out = join(web, 'dist-standalone', 'musikkduellen.html');
 writeFileSync(out, html);
 console.log(`Standalone page: ${out} (${(html.length / 1024).toFixed(0)} KB)`);
+
+// A complete document for ordinary static hosting (GitHub Pages): dist-pages/index.html
+if (process.argv.includes('--pages')) {
+  const { mkdirSync } = await import('node:fs');
+  const pagesDir = join(web, 'dist-pages');
+  mkdirSync(pagesDir, { recursive: true });
+  const doc = `<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b14">
+${html.replace('<div id="root"></div>', '').replace(/<script type="module">[\s\S]*<\/script>\s*$/, '')}
+</head>
+<body>
+<div id="root"></div>
+<script type="module">${jsText}</script>
+</body>
+</html>
+`;
+  writeFileSync(join(pagesDir, 'index.html'), doc);
+  writeFileSync(join(pagesDir, '.nojekyll'), '');
+  console.log(`GitHub Pages site: ${join(pagesDir, 'index.html')}`);
+}

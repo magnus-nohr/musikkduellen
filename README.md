@@ -70,6 +70,16 @@ Telefonene må nå serveren. På samme Wi-Fi: åpne `http://<PC-ens IP-adresse>:
 | `pnpm typecheck` | TypeScript-kontroll av alle pakker |
 | `pnpm check` | Alt over i rekkefølge |
 
+## Del appen gratis
+
+| Måte | Hva vennene får | Krever |
+|---|---|---|
+| **GitHub Pages** (automatisk ved hver push) | Enkeltskjermversjonen som vanlig nettside, f.eks. `https://<bruker>.github.io/musikkduellen/`. Stemmestyring i Chrome/Edge. Ingen innlogging. | GitHub-konto. Én gang: *Settings → Pages → Source: GitHub Actions*. |
+| **Render** (gratis plan, `render.yaml`) | Den fulle versjonen med **telefonbuzzere uten innlogging** (QR-kode). | Render-konto koblet til GitHub: *New → Blueprint → velg repoet*. |
+| **claude.ai-lenken** | Alt, inkludert telefonbuzzere og Claude-kvalitetssikring. | At hver spiller er logget inn på claude.ai og har fått siden delt. |
+
+Bygg GitHub Pages-versjonen lokalt med `node scripts/build-standalone.mjs --pages` (resultat i `apps/web/dist-pages/`).
+
 ## Publisering på nett
 
 Appen er én Node-tjeneste med WebSocket-støtte. Se [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Docker og trinnvis oppskrift (f.eks. Render, Fly.io eller egen server bak HTTPS).

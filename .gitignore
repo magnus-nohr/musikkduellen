@@ -7,3 +7,4 @@ playwright-report
 .DS_Store
 coverage
 dist-standalone
+dist-pages

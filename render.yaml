@@ -1,0 +1,13 @@
+# One-click deploy of the full version (phones as buzzers without login) on Render:
+# Render dashboard → New → Blueprint → choose this GitHub repository.
+services:
+  - type: web
+    name: musikkduellen
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3001"
+      - key: ROOM_TTL_HOURS
+        value: "6"
