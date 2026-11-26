@@ -9,7 +9,7 @@ import { useVoiceControl, type VoiceStatus } from '../hooks/useVoiceControl';
 import { useSettings } from '../store/settings';
 import { useLibrary } from '../store/library';
 import { useUi } from '../store/ui';
-import { musicPlayer } from '../audio/runtime';
+import { musicPlayer, streamPlayer } from '../audio/runtime';
 import { PlayerPanel } from '../components/PlayerPanel';
 import { Visualizer } from '../components/Visualizer';
 import { BannerLayer } from '../components/BannerLayer';
@@ -104,7 +104,12 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
 
   useEffect(() => {
     if (!settings.showProgress) return;
-    return musicPlayer.onTime((t) => setElapsed(Math.floor(t)));
+    const a = musicPlayer.onTime((t) => setElapsed(Math.floor(t)));
+    const b = streamPlayer.onTime((t) => setElapsed(Math.floor(t)));
+    return () => {
+      a();
+      b();
+    };
   }, [settings.showProgress]);
 
   const buzzFor = (playerId: string) => {
@@ -250,6 +255,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
             <span className={`h-3 w-3 rounded-full ${playing ? 'animate-pulse bg-good' : round?.music === 'error' ? 'bg-bad' : 'bg-mute'}`} aria-hidden="true" />
             <span>
               {playing ? 'Låten spilles' : round?.music === 'ended' ? 'Låten er ferdig' : round?.music === 'error' ? 'Avspillingsfeil' : 'Pause'}
+              {round?.trackId.startsWith('deezer-') ? ' · lydklipp fra Deezer' : ''}
               {settings.showProgress && round && round.music !== 'error' ? ` · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}` : ''}
             </span>
           </div>

@@ -1,3 +1,4 @@
+import { useLibrary } from '../store/library';
 import { useState } from 'react';
 import type { AnswerPart, PartClaim, PublicMatchState } from '@musikkduellen/shared';
 import { eligibleBuzzers, openParts, roundParts } from '@musikkduellen/shared';
@@ -147,6 +148,7 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
   const secs = useSettings((s) => s.autoAdvanceSeconds);
   const hold = useUi((s) => s.hold);
   const [fixing, setFixing] = useState(false);
+  const deezerLink = useLibrary((s) => s.tracks.find((t) => t.id === round.trackId && t.source === 'deezer')?.link);
   const next = () => {
     useUi.getState().setHold(false);
     void act('host:advance', { roundId: round.id });
@@ -185,6 +187,12 @@ export function RevealPanel({ match }: { match: PublicMatchState }) {
           );
         })}
       </div>
+
+      {deezerLink && (
+        <a href={deezerLink} target="_blank" rel="noopener noreferrer" className="text-sm text-accent underline" data-testid="deezer-credit">
+          Lydklipp fra Deezer – hør hele låten der
+        </a>
+      )}
 
       {round.attempts.some((a) => !a.passed) && (
         <ul className="space-y-1 text-sm text-mute" data-testid="interpretations">

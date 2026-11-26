@@ -6,6 +6,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@musikkduellen/
 import { loadConfig, type ServerConfig } from './config.js';
 import { RoomManager } from './rooms/RoomManager.js';
 import { registerSocketHandlers } from './socket.js';
+import { registerDeezerProxy } from './deezer.js';
 import type { RoomOptions } from './rooms/Room.js';
 
 export interface BuiltApp {
@@ -21,7 +22,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.dzcdn.net; media-src 'self' blob: data: https://*.dzcdn.net; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
 };
 
 export async function buildApp(overrides: Partial<ServerConfig> = {}, roomOptions?: RoomOptions): Promise<BuiltApp> {
@@ -50,6 +51,8 @@ export async function buildApp(overrides: Partial<ServerConfig> = {}, roomOption
     const s = room.publicState();
     return { exists: true, code: s.code, players: s.players.map((p) => ({ id: p.id, name: p.name })), slots: s.slots };
   });
+
+  registerDeezerProxy(app);
 
   if (config.staticDir) {
     await app.register(fastifyStatic, { root: resolve(config.staticDir), wildcard: false, maxAge: '1h' });

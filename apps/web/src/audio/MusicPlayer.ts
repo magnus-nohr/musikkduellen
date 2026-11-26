@@ -36,7 +36,16 @@ function mediaErrorMessage(el: HTMLAudioElement | null): string {
   }
 }
 
+export interface MusicPlayerOptions {
+  /** Request the media with CORS (needed for the analyser). Streams from other sites without CORS headers need false. */
+  cors?: boolean;
+  /** Allow routing through Web Audio for the visualiser (default true). Must be false for non-CORS media. */
+  analyser?: boolean;
+}
+
 export class MusicPlayer {
+  constructor(private readonly opts: MusicPlayerOptions = {}) {}
+
   private el: HTMLAudioElement | null = null;
   private volume = 1;
   /** Current duck multiplier (1 = no duck, DUCK_LEVEL = ducked). */
@@ -62,7 +71,7 @@ export class MusicPlayer {
     if (typeof Audio === 'undefined') throw new Error('Lydavspilling er ikke tilgjengelig i dette miljøet.');
     const el = new Audio();
     el.preload = 'auto';
-    el.crossOrigin = 'anonymous';
+    if (this.opts.cors !== false) el.crossOrigin = 'anonymous';
     el.addEventListener('ended', () => this.endedCbs.forEach((cb) => safe(cb)));
     el.addEventListener('error', () => {
       // Only report errors once a source is set (clearing src triggers spurious errors).
@@ -247,6 +256,7 @@ export class MusicPlayer {
    * A MediaElementSource can only be created once per element, so this is cached.
    */
   getAnalyser(): AnalyserNode | null {
+    if (this.opts.analyser === false) return null;
     if (this.analyser) return this.analyser;
     if (this.sourceCreated) return null;
     const Ctor = getAudioContextCtor();

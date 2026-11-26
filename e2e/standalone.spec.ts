@@ -393,4 +393,67 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await expect(phone.getByTestId('phone-status')).toContainText('Fasit');
     await ctx.close();
   });
+
+  test('kjente låter fra Deezer (vanlig nettside, f.eks. GitHub Pages): tema, legg til, spill og kreditering', async ({ page }) => {
+    // Served WITHOUT the claude.ai CSP, like GitHub Pages.
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+    const wav = Buffer.alloc(44 + 16000);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + 16000, 4); wav.write('WAVE', 8); wav.write('fmt ', 12);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(16000, 40);
+    for (let i = 0; i < 8000; i++) wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / 8000) * 6000), 44 + i * 2);
+    const songs = [
+      { id: 101, title: 'Take On Me', title_short: 'Take On Me', artist: { name: 'a-ha' } },
+      { id: 102, title: 'Africa', title_short: 'Africa', artist: { name: 'Toto' } },
+      { id: 103, title: 'Hello', title_short: 'Hello', artist: { name: 'Lionel Richie' } },
+      { id: 104, title: 'No preview', artist: { name: 'Nobody' }, preview: '' },
+    ].map((t) => ({ preview: `https://cdnt-preview.dzcdn.net/api/${t.id}.mp3?hdnea=x`, link: `https://www.deezer.com/track/${t.id}`, readable: true, ...t }));
+    const apiCalls: string[] = [];
+    await page.route('https://api.deezer.com/**', (r) => {
+      const u = new URL(r.request().url());
+      apiCalls.push(u.pathname);
+      const cb = u.searchParams.get('callback')!;
+      let body: unknown = { data: [] };
+      if (u.pathname === '/search/playlist') body = { data: [{ id: 555, title: '80s Hits', nb_tracks: 40 }] };
+      else if (u.pathname === '/playlist/555/tracks') body = { data: songs };
+      else if (u.pathname.startsWith('/track/')) {
+        const id = Number(u.pathname.split('/')[2]);
+        body = songs.find((t) => t.id === id) ?? { error: { message: 'not found' } };
+      }
+      return r.fulfill({ status: 200, contentType: 'application/javascript', body: `${cb}(${JSON.stringify(body)})` });
+    });
+    await page.route('https://cdnt-preview.dzcdn.net/**', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }));
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'buzzer', voiceDefaultApplied: true }));
+    });
+    await page.goto('http://standalone.test/');
+    await page.getByTestId('deezer-panel').getByRole('button', { name: '80-tallet' }).click();
+    await page.getByTestId('deezer-results').getByRole('button', { name: 'Legg til' }).click();
+    await expect(page.getByTestId('deezer-message')).toContainText('La til 3 nye låter');
+    await expect(page.getByTestId('deezer-collections')).toContainText('80s Hits (Deezer) (3)');
+    await expect(page.getByTestId('ready-count')).toHaveText('3');
+    await page.getByTestId('start-game').click();
+    await expect(page.getByTestId('music-status')).toContainText('Låten spilles');
+    await expect(page.getByTestId('music-status')).toContainText('lydklipp fra Deezer');
+    expect(apiCalls.some((p) => p.startsWith('/track/'))).toBe(true); // fresh preview fetched before playing
+    const t = await page.evaluate(() => (window as any).__musikkduellen.getState().match.round.trackId);
+    const song = songs.find((s) => `deezer-${s.id}` === t)!;
+    await page.getByTestId('buzz-p1').click();
+    await page.fill('#answer-artist', song.artist.name);
+    await page.fill('#answer-title', song.title_short!);
+    await page.getByTestId('submit-answer').click();
+    await expect(page.getByTestId('points-p1')).toHaveText('2');
+    await expect(page.getByTestId('deezer-credit')).toHaveAttribute('href', song.link);
+  });
+
+  test('claude.ai-siden forklarer at Deezer finnes i nettversjonen', async ({ page }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    await installDictationMock(page);
+    await page.goto('http://standalone.test/');
+    await expect(page.getByTestId('deezer-unavailable')).toContainText('magnus-nohr.github.io/musikkduellen');
+  });
 });

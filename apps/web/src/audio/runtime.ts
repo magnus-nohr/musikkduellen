@@ -14,7 +14,23 @@ import { DictationProvider } from '../speech/DictationProvider';
 import { STANDALONE } from '../net/client';
 import { useSettings } from '../store/settings';
 
+/** Plays the user's own files and demo music (CORS-clean, so the visualiser can analyse it). */
 export const musicPlayer = new MusicPlayer();
+/**
+ * Plays 30-second previews streamed from Deezer. Their CDN sends no CORS headers, so this element
+ * must not be routed through Web Audio (it would play silence) – the visualiser animates without data.
+ */
+export const streamPlayer = new MusicPlayer({ cors: false, analyser: false });
+
+let active: MusicPlayer = musicPlayer;
+/** The player used for the current track. */
+export function activePlayer(): MusicPlayer {
+  return active;
+}
+export function setActivePlayer(p: MusicPlayer) {
+  if (p !== active) active.stop();
+  active = p;
+}
 
 let speakingSince = 0;
 let speakingEndedAt = 0;
@@ -27,6 +43,7 @@ export const quizmaster = new Quizmaster({
     else if (speakingNow) speakingEndedAt = Date.now();
     speakingNow = speaking;
     musicPlayer.duck(speaking);
+    streamPlayer.duck(speaking);
   },
 });
 
@@ -111,6 +128,7 @@ export function startListeningFromGesture(): Promise<void> {
 /** Call from a user gesture (e.g. "Start spillet") so audio is allowed to play. */
 export function unlockAudio() {
   musicPlayer.unlock();
+  streamPlayer.unlock();
   sfx.unlock();
 }
 

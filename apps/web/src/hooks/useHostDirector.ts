@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import type { GameEvent, PublicRoomState } from '@musikkduellen/shared';
 import { act, onGameEvents } from '../net/client';
-import { musicPlayer, quizmaster, quizmasterSay, sfx } from '../audio/runtime';
+import { activePlayer, musicPlayer, quizmaster, quizmasterSay, setActivePlayer, sfx, streamPlayer } from '../audio/runtime';
 import { lineForEvent, type PhraseContext } from '../audio/phrases';
 import type { SfxName } from '../audio/sfx';
-import { resolveTrackUrl } from '../store/library';
+import { resolveTrackUrlAsync } from '../store/library';
 import { useSettings } from '../store/settings';
 import { useUi } from '../store/ui';
 
@@ -64,6 +64,7 @@ export function useHostDirector(state: PublicRoomState | null) {
     sfx.setFanfareEnabled(settings.fanfare);
     quizmaster.setEnabled(settings.voice);
     musicPlayer.setVolume(settings.musicVolume);
+    streamPlayer.setVolume(settings.musicVolume);
   }, [settings.sfx, settings.sfxVolume, settings.fanfare, settings.voice, settings.musicVolume]);
 
   // Domain events → banners, sfx, voice
@@ -92,20 +93,19 @@ export function useHostDirector(state: PublicRoomState | null) {
     });
   }, []);
 
-  // Player callbacks → server
+  // Player callbacks → server (only the player of the current track counts)
   useEffect(() => {
-    const offEnd = musicPlayer.onEnded(() => {
-      const r = stateRef.current?.match?.round;
-      if (r) void act('host:music', { roundId: r.id, music: 'ended' });
-    });
-    const offErr = musicPlayer.onError((message) => {
-      const r = stateRef.current?.match?.round;
-      if (r) void act('host:music', { roundId: r.id, music: 'error', error: message });
-    });
-    return () => {
-      offEnd();
-      offErr();
-    };
+    const offs = [musicPlayer, streamPlayer].flatMap((pl) => [
+      pl.onEnded(() => {
+        const r = stateRef.current?.match?.round;
+        if (r && activePlayer() === pl) void act('host:music', { roundId: r.id, music: 'ended' });
+      }),
+      pl.onError((message) => {
+        const r = stateRef.current?.match?.round;
+        if (r && activePlayer() === pl) void act('host:music', { roundId: r.id, music: 'error', error: message });
+      }),
+    ]);
+    return () => offs.forEach((off) => off());
   }, []);
 
   const round = state?.match?.round ?? null;
@@ -117,29 +117,37 @@ export function useHostDirector(state: PublicRoomState | null) {
   // Load the track for a new round (never displays any metadata)
   useEffect(() => {
     if (!roundId || !trackId) {
-      musicPlayer.stop();
+      activePlayer().stop();
       loadedRound.current = null;
       return;
     }
     if (loadedRound.current === roundId) return;
     loadedRound.current = roundId;
-    const url = resolveTrackUrl(trackId);
-    if (!url) {
-      musicPlayer.stop();
-      void act('host:music', { roundId, music: 'error', error: 'Lydfilen er ikke tilgjengelig på denne maskinen. Velg filene på nytt eller hopp over.' });
-      return;
-    }
-    const p = musicPlayer
-      .load(url)
-      .then(() => {
-        if (useSettings.getState().randomStart && musicPlayer.duration > 60) {
-          const d = musicPlayer.duration;
-          musicPlayer.seek?.(d * (0.15 + Math.random() * 0.35));
+    const p = (async () => {
+      let src: Awaited<ReturnType<typeof resolveTrackUrlAsync>> = null;
+      try {
+        src = await resolveTrackUrlAsync(trackId);
+      } catch (e) {
+        activePlayer().stop();
+        void act('host:music', { roundId, music: 'error', error: (e as Error).message || 'Fikk ikke hentet lydklippet.' });
+        return;
+      }
+      if (!src) {
+        activePlayer().stop();
+        void act('host:music', { roundId, music: 'error', error: 'Lydfilen er ikke tilgjengelig på denne maskinen. Velg filene på nytt eller hopp over.' });
+        return;
+      }
+      const player = src.stream ? streamPlayer : musicPlayer;
+      setActivePlayer(player);
+      try {
+        await player.load(src.url);
+        if (useSettings.getState().randomStart && player.duration > 60) {
+          player.seek?.(player.duration * (0.15 + Math.random() * 0.35));
         }
-      })
-      .catch((e: Error) => {
-        void act('host:music', { roundId, music: 'error', error: e.message });
-      });
+      } catch (e) {
+        void act('host:music', { roundId, music: 'error', error: (e as Error).message });
+      }
+    })();
     loading.current = p;
   }, [roundId, trackId]);
 
@@ -149,15 +157,16 @@ export function useHostDirector(state: PublicRoomState | null) {
     const apply = async () => {
       await loading.current;
       if (loadedRound.current !== roundId) return;
+      const player = activePlayer();
       if (music === 'playing') {
         try {
-          await musicPlayer.play();
+          await player.play();
         } catch {
           useUi.getState().setMessage('Nettleseren stoppet avspillingen. Trykk «Fortsett låten».');
           void act('host:music', { roundId, music: 'paused' });
         }
       } else if (music === 'paused' || music === 'ended' || music === 'error') {
-        musicPlayer.pause();
+        player.pause();
       }
     };
     void apply();
@@ -165,6 +174,6 @@ export function useHostDirector(state: PublicRoomState | null) {
 
   // Stop music when the match ends / goes back to setup
   useEffect(() => {
-    if (phase === null || phase === 'matchOver' || phase === 'setOver') musicPlayer.pause();
+    if (phase === null || phase === 'matchOver' || phase === 'setOver') activePlayer().pause();
   }, [phase]);
 }

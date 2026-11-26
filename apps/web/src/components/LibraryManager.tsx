@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filesFromDrop } from '../music/folderImport';
 import { AiCleanup } from './AiCleanup';
+import { DeezerPanel } from './DeezerPanel';
 import { folders as folderList, useLibrary, type LibTrack } from '../store/library';
 import { Button, Pill } from './ui';
 
@@ -196,6 +197,8 @@ export function LibraryManager() {
           </p>
         )}
       </div>
+
+      <DeezerPanel />
 
       <AiCleanup />
 

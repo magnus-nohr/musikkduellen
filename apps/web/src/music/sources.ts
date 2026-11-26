@@ -7,7 +7,7 @@
  * and trivia/quiz ("name that tune"). Musikkduellen therefore ships NO Spotify adapter.
  * A `MusicSource` implementation could be added only if Spotify grants explicit permission.
  */
-export type SourceKind = 'demo' | 'local' | 'server';
+export type SourceKind = 'demo' | 'local' | 'server' | 'deezer';
 
 export interface MusicSource {
   readonly kind: SourceKind;

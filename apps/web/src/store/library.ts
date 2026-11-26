@@ -6,6 +6,7 @@ import type { MusicSource, SourceKind } from '../music/sources';
 import { relativePath, selectAudioFiles } from '../music/folderImport';
 import { MAX_TRACKS } from '@musikkduellen/shared';
 import { load, save } from '../lib/storage';
+import { deezerAvailable, freshPreview, type DeezerTrack } from '../music/deezer';
 
 export interface LibTrack {
   id: string;
@@ -22,6 +23,10 @@ export interface LibTrack {
   genre?: string;
   fileName?: string;
   durationSec?: number;
+  /** Deezer source: track id, link to the song on Deezer, and the collection it was added from. */
+  deezerId?: number;
+  link?: string;
+  collection?: string;
   /** Whether a playable file/URL exists on this device right now. */
   available: boolean;
   /** Metadata incomplete → needs the user's attention before playing. */
@@ -55,6 +60,9 @@ interface LibraryStore {
   removeTrack(id: string): void;
   /** Remove every local track imported from a folder (top-level folder name). */
   removeFolder(folder: string): void;
+  /** Add songs found on Deezer as a named collection (also usable as a category). */
+  addDeezerTracks(tracks: DeezerTrack[], collection: string): number;
+  removeCollection(collection: string): void;
   clearLocal(): void;
 }
 
@@ -76,7 +84,7 @@ function initial(): LibTrack[] {
   return load<Persisted[]>(LIB_KEY, []).map(({ film: _f, filmAliases: _fa, ...t }) => ({
     ...t,
     categories: t.categories.filter((c) => c !== 'Film' || t.source !== 'demo'),
-    available: t.source === 'demo',
+    available: t.source === 'demo' || (t.source === 'deezer' && deezerAvailable()),
   }));
 }
 
@@ -208,6 +216,48 @@ export const useLibrary = create<LibraryStore>((set, get) => ({
     persist(tracks);
   },
 
+  addDeezerTracks(list, collection) {
+    const name = `${collection.trim().slice(0, 40)} (Deezer)`;
+    const byId = new Map(get().tracks.map((t) => [t.id, t]));
+    let added = 0;
+    for (const d of list) {
+      if (byId.size >= MAX_TRACKS) break;
+      const id = `deezer-${d.deezerId}`;
+      const prev = byId.get(id);
+      if (prev) {
+        if (!prev.categories.includes(name)) byId.set(id, { ...prev, categories: [...prev.categories, name] });
+        continue;
+      }
+      byId.set(id, {
+        id,
+        source: 'deezer',
+        artist: d.artist,
+        title: d.title,
+        artistAliases: [],
+        titleAliases: [],
+        categories: [name],
+        deezerId: d.deezerId,
+        link: d.link,
+        collection: name,
+        available: true,
+        needsReview: false,
+      });
+      added++;
+    }
+    const tracks = [...byId.values()];
+    set({ tracks });
+    persist(tracks);
+    return added;
+  },
+
+  removeCollection(collection) {
+    const tracks = get()
+      .tracks.map((t) => (t.source === 'deezer' && t.categories.includes(collection) ? { ...t, categories: t.categories.filter((c) => c !== collection) } : t))
+      .filter((t) => t.source !== 'deezer' || t.categories.length > 0);
+    set({ tracks });
+    persist(tracks);
+  },
+
   removeFolder(folder) {
     const keep = get().tracks.filter((t) => t.source !== 'local' || folderOf(t) !== folder);
     for (const t of get().tracks) if (!keep.includes(t)) files.delete(t.id);
@@ -281,6 +331,24 @@ export const localSource: MusicSource = {
     return u;
   },
 };
+
+/** Deezer collections in the library with song counts. */
+export function collections(tracks: LibTrack[]): Array<{ name: string; count: number }> {
+  const m = new Map<string, number>();
+  for (const t of tracks) if (t.source === 'deezer') for (const c of t.categories) if (c.endsWith('(Deezer)')) m.set(c, (m.get(c) ?? 0) + 1);
+  return [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+}
+
+/** Playable URL for a track; Deezer previews are fetched fresh because their links expire. */
+export async function resolveTrackUrlAsync(id: string): Promise<{ url: string; stream: boolean } | null> {
+  if (id.startsWith('deezer-')) {
+    const n = Number(id.slice('deezer-'.length));
+    if (!Number.isFinite(n) || !deezerAvailable()) return null;
+    return { url: await freshPreview(n), stream: true };
+  }
+  const url = resolveTrackUrl(id);
+  return url ? { url, stream: false } : null;
+}
 
 export function resolveTrackUrl(id: string): string | null {
   return demoSource.resolveUrl(id) ?? localSource.resolveUrl(id);

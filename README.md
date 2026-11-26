@@ -39,6 +39,10 @@ pnpm start
 
 Telefonene må nå serveren. På samme Wi-Fi: åpne `http://<PC-ens IP-adresse>:3001/spill/<ROMKODE>`, eller skann QR-koden på oppsettsiden. Mikrofon i nettleseren krever HTTPS (eller `localhost`), men buzzer fungerer også over vanlig http.
 
+## Har du ikke musikk selv?
+
+I nettversjonen (GitHub Pages / Render) kan du under «Musikk» hente **kjente låter fra Deezer**: velg et tema (80-tallet, Norske hits, Rock …), søk etter en spilleliste eller artist, eller ta «Topplisten nå». Det spilles 30-sekunders lydklipp, og artist/tittel kommer fra Deezer. Musikkduellen er gratis og ikke-kommersiell, og Deezer krediteres med lenke til låten.
+
 ## Slik spiller dere
 
 1. Skriv inn navnene (standard: Magnus og Robert) og velg **Enkeltspill** (først til 10 med ledelse) eller **Volleyball** (først til 3 sett).
