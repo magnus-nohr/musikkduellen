@@ -150,12 +150,17 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
   test('uten mikrofontjeneste: tydelig forklaring i stedet for stemmeknapp', async ({ page }) => {
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
     await page.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
-    await page.addInitScript(() => localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false })));
+    await page.addInitScript(() => {
+      localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false }));
+      // A browser without any speech recognition (like Firefox)
+      delete (window as any).webkitSpeechRecognition;
+      delete (window as any).SpeechRecognition;
+    });
     await page.goto('http://standalone.test/');
     await page.getByTestId('add-demo').click();
     await page.getByTestId('start-game').click();
     await page.getByTestId('buzz-p2').click();
-    await expect(page.getByTestId('voice-unavailable')).toContainText('claude.ai');
+    await expect(page.getByTestId('voice-unavailable')).toContainText('Chrome eller Edge');
   });
 
   test('raus vurdering med stemme: omvendt rekkefølge uten nøkkelord og nesten riktig tittel godkjennes', async ({ page }) => {
