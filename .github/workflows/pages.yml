@@ -1,19 +1,18 @@
-# Publishes the single-screen version of Musikkduellen to GitHub Pages on every push to main.
-# One-time setup on GitHub: Settings → Pages → Build and deployment → Source: «GitHub Actions».
+# Publishes the single-screen version of Musikkduellen as a website on every push to main.
+# The built site is committed to the «gh-pages» branch; GitHub Pages serves that branch
+# (Settings → Pages → Source: «Deploy from a branch», branch gh-pages / root).
 name: GitHub Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,15 +23,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/build-standalone.mjs --pages
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: apps/web/dist-pages
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Push site to gh-pages
+        run: |
+          cd apps/web/dist-pages
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publiser Musikkduellen (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
