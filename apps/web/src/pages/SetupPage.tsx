@@ -1,3 +1,4 @@
+import { PhoneLinkCard } from '../components/PhoneLinkCard';
 import { SilencePicker } from '../components/SilencePicker';
 import { useEffect, useMemo, useState } from 'react';
 import { confusableNames, type Player, type PublicRoomState } from '@musikkduellen/shared';
@@ -225,9 +226,10 @@ export function SetupPage({ state }: { state: PublicRoomState | null }) {
             <Button variant="primary" size="xl" className="w-full" disabled={!canStart} onClick={() => void start()} data-testid="start-game">
               {starting ? 'Starter …' : '▶ Start spillet'}
             </Button>
+            {STANDALONE && <PhoneLinkCard />}
             {STANDALONE && (
               <p className="mt-4 text-sm text-mute">
-                Dette er enkeltskjerm-versjonen: alt kjører i nettleseren på denne skjermen. Telefoner som buzzere krever den fulle versjonen med server.
+                Musikken spilles bare på denne skjermen.
               </p>
             )}
             {state && !STANDALONE && (

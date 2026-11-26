@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { call, connect, act, ensureHostRoom, useRoom, STANDALONE } from './net/client';
+import { useHash } from './lib/router';
 import { usePath } from './lib/router';
 import { SetupPage } from './pages/SetupPage';
 import { GamePage } from './pages/GamePage';
 import { JoinCodePage, PhonePage } from './pages/PhonePage';
 import { toTrackKeys, useLibrary } from './store/library';
+import { RoomPhonePage } from './pages/RoomPhonePage';
+import { phoneCodeFromHash } from './net/phoneLink';
+import { usePhoneHost } from './hooks/usePhoneHost';
 
 function ErrorToast() {
   const error = useRoom((s) => s.error);
@@ -26,6 +30,8 @@ function HostShell() {
   const state = useRoom((s) => s.state);
   const tracks = useLibrary((s) => s.tracks);
   const [ready, setReady] = useState(false);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- STANDALONE is a build-time constant
+  if (STANDALONE) usePhoneHost();
 
   useEffect(() => {
     void ensureHostRoom().then(() => setReady(true));
@@ -56,11 +62,13 @@ function HostShell() {
 
 export function App() {
   const path = usePath();
+  const hash = useHash();
+  const phoneCode = STANDALONE ? phoneCodeFromHash(hash) : null;
   useEffect(() => connect(), []);
   const m = STANDALONE ? null : path.match(/^\/spill\/([A-Za-z0-9]{4,8})\/?$/);
   return (
     <>
-      {m ? <PhonePage code={m[1]!.toUpperCase()} /> : !STANDALONE && path.startsWith('/spill') ? <JoinCodePage /> : <HostShell />}
+      {phoneCode !== null ? <RoomPhonePage code={phoneCode} /> : m ? <PhonePage code={m[1]!.toUpperCase()} /> : !STANDALONE && path.startsWith('/spill') ? <JoinCodePage /> : <HostShell />}
       <ErrorToast />
     </>
   );

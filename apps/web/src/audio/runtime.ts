@@ -92,7 +92,8 @@ export function getSpeechProvider(): SpeechProvider {
   if (!provider) {
     const useMock = query('mockSpeech') === '1' || (typeof window !== 'undefined' && (window as unknown as { __useMockSpeech?: boolean }).__useMockSpeech);
     // Published single-screen page: the platform's dictation (the frame refuses the raw microphone).
-    provider = useMock ? installMockSpeech() : STANDALONE ? new DictationProvider() : new WebSpeechProvider();
+    const inClaude = typeof window !== 'undefined' && !!(window as unknown as { claude?: { use?: unknown } }).claude?.use;
+    provider = useMock ? installMockSpeech() : STANDALONE && inClaude ? new DictationProvider() : new WebSpeechProvider();
   }
   return provider;
 }

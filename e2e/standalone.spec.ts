@@ -316,4 +316,76 @@ test.describe('Enkeltskjerm-versjon (uten server)', () => {
     await page.evaluate(() => (window as any).__dictation.partial('mangfold'));
     await expect(page.getByTestId('answer-panel')).toContainText('MAGNUS SVARER');
   });
+
+  test('telefon som buzzer via sanntidskanalen: QR-kode, velg spiller, buzz, skriv svar', async ({ browser }) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${readFileSync(FILE, 'utf8')}</body></html>`;
+    const ctx = await browser.newContext();
+    await ctx.route('http://standalone.test/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': CSP }, body: html }));
+    // Simulated claude.ai `room` capability: peers in the same browser talk over a BroadcastChannel.
+    await ctx.addInitScript(() => {
+      const me = Math.random().toString(36).slice(2);
+      const ch = new BroadcastChannel('md-room-mock');
+      const others = new Map<string, { presence: Record<string, unknown>; updatedAt: number }>();
+      let mine: Record<string, unknown> = {};
+      const handlers = new Set<(c: { peers: unknown[] }) => void>();
+      const peers = () => [
+        { peer: me, isMe: true, sameTab: true, kind: 'viewer', guest: false, by: null, presence: mine, updatedAt: Date.now() },
+        ...[...others].map(([peer, v]) => ({ peer, isMe: false, sameTab: false, kind: 'viewer', guest: false, by: null, presence: v.presence, updatedAt: v.updatedAt })),
+      ];
+      const notify = () => setTimeout(() => handlers.forEach((h) => h({ peers: peers() })), 0);
+      ch.onmessage = (e) => {
+        const m = e.data as { peer: string; presence?: Record<string, unknown>; hello?: boolean };
+        if (m.hello) ch.postMessage({ peer: me, presence: mine });
+        if (m.presence) others.set(m.peer, { presence: m.presence, updatedAt: Date.now() });
+        notify();
+      };
+      ch.postMessage({ peer: me, hello: true });
+      const room = {
+        presence: async (patch: Record<string, unknown>) => {
+          mine = { ...mine, ...patch };
+          ch.postMessage({ peer: me, presence: mine });
+          notify();
+        },
+        peers,
+        onPeers: (h: (c: { peers: unknown[] }) => void) => (handlers.add(h), notify(), () => handlers.delete(h)),
+        connected: () => true,
+        onConnection: (h: (c: boolean) => void) => (h(true), () => undefined),
+      };
+      const prev = (window as any).claude?.use;
+      (window as any).claude = { use: async (n: string) => (n === 'room' ? room : prev ? prev(n) : null) };
+      if (!sessionStorage.getItem('seeded')) {
+        sessionStorage.setItem('seeded', '1');
+        localStorage.setItem('md.settings', JSON.stringify({ voice: false, sfx: false, autoAdvance: false, answerMethod: 'buzzer', voiceDefaultApplied: true }));
+      }
+    });
+    const pc = await ctx.newPage();
+    await pc.goto('http://standalone.test/');
+    await expect(pc.getByTestId('phone-link')).toBeVisible();
+    const code = (await pc.getByTestId('phone-code').innerText()).trim();
+    await expect(pc.getByTestId('phone-link')).toContainText(`#telefon-${code.toLowerCase()}`);
+    await pc.getByTestId('add-demo').click();
+
+    const phone = await ctx.newPage();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.goto(`http://standalone.test/#telefon-${code.toLowerCase()}`);
+    await phone.getByTestId('phone-claim-p2').click();
+    await expect(pc.getByTestId('phone-list')).toContainText('Spiller 2');
+
+    await pc.getByTestId('start-game').click();
+    await expect(phone.getByTestId('room-phone-buzz')).toBeEnabled();
+    const a = await pc.evaluate(() => {
+      const s = (window as any).__musikkduellen.getState();
+      return JSON.parse(localStorage.getItem('md.library')!).find((x: any) => x.id === s.match.round.trackId);
+    });
+    await phone.getByTestId('room-phone-buzz').click();
+    await expect(pc.getByTestId('answer-panel')).toContainText('ROBERT SVARER');
+    await expect(phone.getByTestId('phone-status')).toContainText('Du har ordet');
+    await phone.fill('#rp-artist', a.artist);
+    await phone.fill('#rp-title', a.title);
+    await phone.getByTestId('room-phone-submit').click();
+    await expect(pc.getByTestId('reveal-panel')).toBeVisible();
+    await expect(pc.getByTestId('points-p2')).toHaveText('2');
+    await expect(phone.getByTestId('phone-status')).toContainText('Fasit');
+    await ctx.close();
+  });
 });

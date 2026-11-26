@@ -5,7 +5,9 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const web = new URL('../apps/web/', import.meta.url).pathname;
-execSync('npx vite build --mode standalone', { cwd: web, stdio: 'inherit', env: { ...process.env, VITE_STANDALONE: '1' } });
+// Address the phones' QR code points to (the published page). Override with MD_PUBLIC_URL.
+const publicUrl = process.env.MD_PUBLIC_URL ?? 'https://claude.ai/artifact/PHSZybw7mRhnDYJrn7sHB6';
+execSync('npx vite build --mode standalone', { cwd: web, stdio: 'inherit', env: { ...process.env, VITE_STANDALONE: '1', VITE_PUBLIC_URL: publicUrl } });
 
 const dir = join(web, 'dist-standalone', 'assets');
 const files = readdirSync(dir);

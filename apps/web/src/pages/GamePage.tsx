@@ -1,3 +1,4 @@
+import { PhoneLinkCard } from '../components/PhoneLinkCard';
 import { SilencePicker } from '../components/SilencePicker';
 import { useEffect, useState } from 'react';
 import type { PublicRoomState } from '@musikkduellen/shared';
@@ -198,7 +199,7 @@ export function GamePage({ state, onSetup }: { state: PublicRoomState; onSetup: 
 
       {menu && (
         <div className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-line bg-panel p-4 sm:mx-6">
-          {!STANDALONE && <ShareRoom code={state.code} compact />}
+          {STANDALONE ? <PhoneLinkCard compact /> : <ShareRoom code={state.code} compact />}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => settings.set('voice', !settings.voice)}>{settings.voice ? '🔊 Stemme på' : '🔇 Stemme av'}</Button>
             <Button size="sm" onClick={() => settings.set('sfx', !settings.sfx)}>{settings.sfx ? '🔔 Lydeffekter på' : '🔕 Lydeffekter av'}</Button>
