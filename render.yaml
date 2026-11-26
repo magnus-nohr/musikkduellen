@@ -1,13 +1,14 @@
 # One-click deploy of the full version (phones as buzzers without login) on Render:
 # Render dashboard → New → Blueprint → choose this GitHub repository.
+# Render sets PORT itself; the server reads it. Free plan: the service sleeps after
+# ~15 minutes without visitors and takes about a minute to wake up.
 services:
   - type: web
     name: musikkduellen
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
-      - key: PORT
-        value: "3001"
       - key: ROOM_TTL_HOURS
         value: "6"
